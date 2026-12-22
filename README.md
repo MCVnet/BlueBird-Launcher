@@ -1,0 +1,28 @@
+# BlueBird Launcher
+
+BlueBird Launcher ist die Zentrale für Bluebird Folder, BlueBird Sync und weitere macOS-Apps. Er zeigt installierte Versionen, öffnet Apps aus dem Katalog oder der Menüleiste und kann sie über öffentliche GitHub-Releases installieren und aktualisieren.
+
+## Erste Schritte
+
+1. Öffne den Launcher. Die Ansichten **Alle Apps**, **Installiert** und **Updates** stehen als Raster und Liste zur Verfügung.
+2. Ist Folder oder Sync an einem anderen Ort gespeichert, öffne beim entsprechenden Eintrag **Einrichten** und wähle das vorhandene App-Bundle aus. Über **+** kannst du weitere installierte macOS-Apps hinzufügen.
+3. Hinterlege in den App-Details das öffentliche GitHub-Repository des jeweiligen Anbieters. Für Folder und Sync sind lokal vorhandene App-Bundles und frei konfigurierbare Release-Quellen vorgesehen.
+4. Über **Nach Updates suchen** oder mit **⌘R** kannst du GitHub unmittelbar abfragen. Die Einstellungen bieten stündliche Prüfungen, Mitteilungen und die Wahl zwischen Systemdarstellung, Hell und Dunkel.
+
+Für die Direktinstallation benötigt das neueste stabile Release ein passendes `.dmg` mit SHA-256-Digest in der GitHub-API. Ein universelles Image kann auf beiden Architekturen installiert werden. Eindeutige architekturspezifische Images haben Vorrang. Der Launcher prüft den Digest, die Codesignatur und die Bundle-ID. Neue Apps landen in `~/Applications`. Updates ersetzen die gewählte Installation am bisherigen Pfad, nachdem die App beendet wurde.
+
+## Bauen
+
+Voraussetzungen sind macOS 14 oder neuer und Swift 6 mit den macOS Command Line Tools oder Xcode.
+
+```bash
+./build.sh
+open "dist/BlueBird Launcher.app"
+./Tools/package.sh
+```
+
+Der lokale Standardbuild verwendet die Architektur des Build-Macs und eine Ad-hoc-Signatur. Mit `./build.sh --universal` erstellt Xcode einen Build für Apple Silicon und Intel. Für den Vertrieb mit Developer ID kann eine vorhandene Signaturidentität über `BLUEBIRD_SIGN_IDENTITY` gewählt werden. Das Verpackungsskript legt das DMG und dessen Prüfsumme in `dist` ab.
+
+## Herkunft
+
+Der Installations- und Update-Workflow ist von [Craft Launcher](https://github.com/storytold/craft-launcher) inspiriert. BlueBird Launcher verwendet SwiftUI, AppKit und das BlueBird-Logo. Lizenz siehe [LICENSE](LICENSE).
