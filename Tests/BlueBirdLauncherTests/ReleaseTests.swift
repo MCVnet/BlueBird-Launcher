@@ -70,3 +70,15 @@ private func asset(_ name: String, repo: String = "MCVnet/BlueBird-Launcher") ->
     #expect(release.diskImage(for: "arm64")?.name == dmg.name)
     #expect(release.diskImage(for: "x86_64") == nil)
 }
+
+@Test func folderReleaseSourceAndAppleSiliconDownload() throws {
+    let id = Product.folderID
+    let repo = try #require(Product.releaseSource(for: id, overrides: [:]))
+    #expect(repo.description == "MCVnet/BlueBird-Folder")
+    #expect(Product.releaseSource(for: id, overrides: [id: ""]) == nil)
+    #expect(Product.releaseSource(for: id, overrides: [id: "example/custom"])?.description == "example/custom")
+    let dmg = asset("BlueBird-Folder-1.67-macos-arm64.dmg", repo: repo.description)
+    let release = Release(tagName: "v1.67", assets: [dmg])
+    #expect(release.diskImage(for: "arm64")?.name == dmg.name)
+    #expect(release.diskImage(for: "x86_64") == nil)
+}
