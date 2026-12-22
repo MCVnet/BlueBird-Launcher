@@ -5,8 +5,11 @@ struct ProductDetails: View {
     let product: Product
     @Environment(\.dismiss) private var dismiss
     @ViewState private var repository = ""
+    @ViewState private var description = ""
     @ViewState private var validation: String?
     @ViewState private var confirmingRemoval = false
+
+    private var isCustom: Bool { !Product.builtIn.contains { $0.id == product.id } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -14,7 +17,7 @@ struct ProductDetails: View {
                 ProductIcon(product: product, installed: model.installed[product.id], size: 52)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(product.name).font(.title2.weight(.semibold))
-                    Text(product.description).foregroundStyle(.secondary)
+                    if !isCustom { Text(product.description).foregroundStyle(.secondary) }
                 }
             }
 
@@ -42,6 +45,12 @@ struct ProductDetails: View {
 
             Divider()
 
+            if isCustom {
+                TextField("Kurzbeschreibung", text: $description, axis: .vertical)
+                    .lineLimit(2...3)
+                    .accessibilityLabel("Kurzbeschreibung")
+            }
+
             VStack(alignment: .leading, spacing: 8) {
                 Text("GitHub-Release-Quelle").font(.headline)
                 HStack {
@@ -67,7 +76,7 @@ struct ProductDetails: View {
 
             Divider()
             HStack {
-                if !Product.builtIn.contains(where: { $0.id == product.id }) {
+                if isCustom {
                     Button("Aus Katalog entfernen", role: .destructive) { confirmingRemoval = true }
                         .disabled(model.installing.contains(product.id))
                 }
@@ -75,13 +84,19 @@ struct ProductDetails: View {
                 if model.installed[product.id] != nil || model.canInstall(product) {
                     ProductAction(model: model, product: product) {}
                 }
-                Button("Fertig") { dismiss() }
+                Button("Fertig") {
+                    if isCustom { model.setDescription(description, for: product) }
+                    dismiss()
+                }
                     .keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
         .frame(width: 500)
-        .onAppear { repository = model.repository(for: product)?.description ?? "" }
+        .onAppear {
+            repository = model.repository(for: product)?.description ?? ""
+            description = product.description
+        }
         .confirmationDialog("App aus dem Katalog entfernen?", isPresented: $confirmingRemoval) {
             Button("Entfernen", role: .destructive) {
                 model.forget(product)

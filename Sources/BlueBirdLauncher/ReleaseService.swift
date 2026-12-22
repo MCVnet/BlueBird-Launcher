@@ -23,6 +23,15 @@ enum LauncherError: LocalizedError {
     }
 }
 
+struct PreparedRelease: Sendable {
+    let directory: URL
+    let app: URL
+
+    var diskImage: URL { directory.appending(path: "release.dmg") }
+
+    func discard() { try? FileManager.default.removeItem(at: directory) }
+}
+
 enum ReleaseService {
     static func latest(_ repository: Repository) async throws -> Release? {
         var request = URLRequest(url: repository.latestAPI, timeoutInterval: 30)
@@ -61,18 +70,46 @@ enum ReleaseService {
     }
 
     static func install(_ asset: Release.Asset, product: Product, replacing installed: InstalledApp?) async throws -> URL {
+        let files = FileManager.default
+        let applications = files.homeDirectoryForCurrentUser.appending(path: "Applications", directoryHint: .isDirectory)
+        let parent = installed?.url.deletingLastPathComponent() ?? applications
+        let prepared = try await prepare(asset, bundleID: product.id, in: parent)
+        defer { prepared.discard() }
+
+        let destination = installed?.url ?? parent.appending(path: prepared.app.lastPathComponent, directoryHint: .isDirectory)
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: product.id).isEmpty else {
+            throw LauncherError.running
+        }
+        if let installed {
+            guard (try destination.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink == false,
+                  let current = InstalledApp(destination), current.id == product.id, current.version == installed.version else {
+                throw LauncherError.changedInstallation
+            }
+            _ = try files.replaceItemAt(destination, withItemAt: prepared.app)
+        } else {
+            let itemExists = (try? files.attributesOfItem(atPath: destination.path)) != nil
+            let linkExists = (try? files.destinationOfSymbolicLink(atPath: destination.path)) != nil
+            guard !itemExists, !linkExists else { throw LauncherError.destinationOccupied }
+            try files.moveItem(at: prepared.app, to: destination)
+        }
+        return destination
+    }
+
+    static func prepare(
+        _ asset: Release.Asset, bundleID: String, in parent: URL, keepDiskImage: Bool = false
+    ) async throws -> PreparedRelease {
         let (download, response) = try await URLSession.shared.download(from: asset.browserDownloadUrl)
         defer { try? FileManager.default.removeItem(at: download) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw LauncherError.networkResponse(status) }
         return try await Task.detached(priority: .userInitiated) {
-            try diskInstall(download, digest: asset.digest, product: product, replacing: installed)
+            try prepareDiskImage(download, digest: asset.digest, bundleID: bundleID, in: parent, keepDiskImage: keepDiskImage)
         }.value
     }
 
-    private static func diskInstall(
-        _ download: URL, digest: String?, product: Product, replacing installed: InstalledApp?
-    ) throws -> URL {
+    private static func prepareDiskImage(
+        _ download: URL, digest: String?, bundleID: String, in parent: URL, keepDiskImage: Bool
+    ) throws -> PreparedRelease {
         let files = FileManager.default
         let workspace = files.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try files.createDirectory(at: workspace, withIntermediateDirectories: false)
@@ -101,41 +138,38 @@ enum ReleaseService {
             .filter { url in
                 guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
                       values.isDirectory == true, values.isSymbolicLink == false else { return false }
-                return InstalledApp(url)?.id == product.id
+                return InstalledApp(url)?.id == bundleID
             }
         guard candidates.count == 1, let source = candidates.first else { throw LauncherError.incompatibleImage }
-        do {
-            try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", source.path])
-        } catch { throw LauncherError.invalidSignature }
-
-        let applications = files.homeDirectoryForCurrentUser.appending(path: "Applications", directoryHint: .isDirectory)
-        let destination = installed?.url ?? applications.appending(path: source.lastPathComponent, directoryHint: .isDirectory)
-        let parent = destination.deletingLastPathComponent()
+        try verifySignature(at: source)
         try files.createDirectory(at: parent, withIntermediateDirectories: true)
         let staging = parent.appending(path: ".bluebird-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try files.createDirectory(at: staging, withIntermediateDirectories: false)
-        defer { try? files.removeItem(at: staging) }
+        try files.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
 
-        let prepared = staging.appending(path: source.lastPathComponent, directoryHint: .isDirectory)
-        try files.copyItem(at: source, to: prepared)
-        let quarantine = "0083;\(String(Int(Date().timeIntervalSince1970), radix: 16));BlueBird Launcher;\(UUID().uuidString)"
-        try run("/usr/bin/xattr", ["-w", "com.apple.quarantine", quarantine, prepared.path])
-        guard NSRunningApplication.runningApplications(withBundleIdentifier: product.id).isEmpty else {
-            throw LauncherError.running
-        }
-        if let installed {
-            guard (try destination.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink == false,
-                  let current = InstalledApp(destination), current.id == product.id, current.version == installed.version else {
-                throw LauncherError.changedInstallation
+        let prepared = PreparedRelease(directory: staging, app: staging.appending(path: source.lastPathComponent))
+        do {
+            try files.copyItem(at: source, to: prepared.app)
+            try quarantine(prepared.app)
+            if keepDiskImage {
+                try files.copyItem(at: image, to: prepared.diskImage)
+                try quarantine(prepared.diskImage)
             }
-            _ = try files.replaceItemAt(destination, withItemAt: prepared)
-        } else {
-            let itemExists = (try? files.attributesOfItem(atPath: destination.path)) != nil
-            let linkExists = (try? files.destinationOfSymbolicLink(atPath: destination.path)) != nil
-            guard !itemExists, !linkExists else { throw LauncherError.destinationOccupied }
-            try files.moveItem(at: prepared, to: destination)
+            return prepared
+        } catch {
+            try? files.removeItem(at: staging)
+            throw error
         }
-        return destination
+    }
+
+    private static func quarantine(_ url: URL) throws {
+        let value = "0083;\(String(Int(Date().timeIntervalSince1970), radix: 16));BlueBird Launcher;\(UUID().uuidString)"
+        try run("/usr/bin/xattr", ["-w", "com.apple.quarantine", value, url.path])
+    }
+
+    static func verifySignature(at app: URL) throws {
+        do {
+            try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
+        } catch { throw LauncherError.invalidSignature }
     }
 
     private static func run(_ executable: String, _ arguments: [String]) throws {

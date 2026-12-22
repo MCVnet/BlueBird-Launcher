@@ -102,7 +102,7 @@ struct LibraryView: View {
                         HStack(spacing: 10) {
                             Label(section.rawValue, systemImage: section.symbol)
                             Spacer()
-                            let count = section == .updates ? model.products.filter(model.hasUpdate).count : 0
+                            let count = section == .updates ? updateCount : 0
                             if count > 0 { Text(count.formatted()).monospacedDigit() }
                         }
                         .padding(.horizontal, 10)
@@ -117,10 +117,12 @@ struct LibraryView: View {
             }
             .listStyle(.sidebar)
 
-            SettingsLink {
-                Label("Einstellungen", systemImage: "gearshape")
+            VStack(alignment: .leading, spacing: 7) {
+                SettingsLink { Label("Einstellungen", systemImage: "gearshape") }
+                    .buttonStyle(.plain)
+                Text("Version \(model.launcherVersion)")
+                    .font(.caption.monospacedDigit())
             }
-            .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 20)
         }
@@ -141,7 +143,14 @@ struct LibraryView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(24)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 22)
+
+            if model.availableLauncherUpdate != nil || (selection == .updates && search.isEmpty) {
+                launcherUpdateStatus
+                    .padding(.horizontal, 28)
+                    .padding(.bottom, 18)
+            }
 
             if visibleProducts.isEmpty {
                 ContentUnavailableView(
@@ -151,20 +160,25 @@ struct LibraryView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    if listLayout {
-                        LazyVStack(spacing: 10) {
-                            ForEach(visibleProducts) { product in row(product) }
+                GeometryReader { geometry in
+                    ScrollView {
+                        if listLayout {
+                            LazyVStack(spacing: 10) {
+                                ForEach(visibleProducts) { product in row(product) }
+                            }
+                        } else {
+                            let available = max(0, geometry.size.width - 56)
+                            let count = max(1, min(4, visibleProducts.count, Int((available + 16) / 252)))
+                            let column = GridItem(.flexible(), spacing: 16)
+                            LazyVGrid(columns: Array(repeating: column, count: count), spacing: 16) {
+                                ForEach(visibleProducts) { product in card(product) }
+                            }
+                            .frame(maxWidth: CGFloat(count) * 340 + CGFloat(count - 1) * 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 24)
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 14)], spacing: 14) {
-                            ForEach(visibleProducts) { product in card(product) }
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 24)
                     }
+                    .contentMargins(.horizontal, 28, for: .scrollContent)
+                    .contentMargins(.bottom, 28, for: .scrollContent)
                 }
             }
         }
@@ -174,54 +188,125 @@ struct LibraryView: View {
 
     private var emptyDescription: String {
         if !search.isEmpty { return "Versuche einen anderen Suchbegriff." }
-        if selection == .updates { return "Für die verbundenen Apps liegen keine verfügbaren Updates vor." }
+        if selection == .updates { return "Für die Apps im Katalog sind keine Updates bekannt." }
         return "Füge eine installierte App über die Symbolleiste hinzu."
     }
 
-    private func card(_ product: Product) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                ProductIcon(product: product, installed: model.installed[product.id], size: 44)
-                Spacer()
-                detailsButton(product)
-            }
+    private var updateCount: Int {
+        model.products.filter(model.hasUpdate).count + (model.availableLauncherUpdate == nil ? 0 : 1)
+    }
+
+    private var launcherUpdateStatus: some View {
+        let download = model.manualLauncherDownload.flatMap { saved in
+            saved.version == model.availableLauncherUpdate?.version
+                && FileManager.default.fileExists(atPath: saved.url.path) ? saved.url : nil
+        }
+        return HStack(spacing: 14) {
+            Image(systemName: model.availableLauncherUpdate == nil ? "arrow.down.circle" : "arrow.down.circle.fill")
+                .font(.title2)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(product.name).font(.title3.weight(.semibold)).lineLimit(1)
+                Text(model.availableLauncherUpdate.map { "BlueBird Launcher \($0.version) verfügbar" } ?? "BlueBird Launcher")
+                    .font(.headline)
+                if model.updatingLauncher {
+                    Text("Update wird geladen und geprüft …")
+                } else if download != nil {
+                    Text("Das geprüfte DMG liegt in „Downloads“. Diese Version wird manuell installiert.")
+                } else if let message = model.launcherCheckMessage {
+                    Text(message)
+                } else if model.availableLauncherUpdate != nil {
+                    Text("Installierte Version \(model.launcherVersion)")
+                } else {
+                    Text(model.launcherRelease == nil ? "Installierte Version \(model.launcherVersion)" : "Version \(model.launcherVersion) ist aktuell.")
+                }
+            }
+            .foregroundStyle(.primary)
+            Spacer(minLength: 4)
+            if model.updatingLauncher {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel("Launcher-Update wird vorbereitet")
+            } else if let download {
+                Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([download]) }
+                    .buttonStyle(.borderedProminent)
+            } else if model.availableLauncherUpdate != nil {
+                if model.canUpdateLauncherHere {
+                    Button("Update laden") { Task { await model.updateLauncher() } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!model.installing.isEmpty)
+                        .help("Prüft den Download und startet den Launcher bei direkter Installation neu.")
+                }
+                Link("GitHub", destination: LauncherUpdate.repository.releasePage)
+                    .help("Download und Versionshinweise auf GitHub")
+            }
+        }
+        .font(.callout)
+        .padding(14)
+        .background(Color.accentColor.opacity(0.10), in: .rect(cornerRadius: 12))
+    }
+
+    private func card(_ product: Product) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.accentColor.opacity(0.08))
+                ProductIcon(product: product, installed: model.installed[product.id], size: 108)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                detailsButton(product)
+                    .padding(8)
+            }
+            .frame(height: 132)
+            .padding(10)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(product.name)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+                    .help(product.name)
                 Text(product.description)
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2, reservesSpace: true)
+                    .lineLimit(3, reservesSpace: true)
+                    .help(product.description)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.horizontal, 16)
+
             Divider()
-            HStack {
+                .padding(.top, 12)
+
+            HStack(spacing: 6) {
                 status(product)
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
                 ProductAction(model: model, product: product) { details = product }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .padding(16)
-        .background(.regularMaterial, in: .rect(cornerRadius: 15))
+        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 16))
         .overlay {
-            RoundedRectangle(cornerRadius: 15).strokeBorder(.quaternary)
+            RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary)
         }
     }
 
     private func row(_ product: Product) -> some View {
-        HStack(spacing: 12) {
-            ProductIcon(product: product, installed: model.installed[product.id], size: 38)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(product.name).font(.headline)
-                Text(product.description).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        HStack(spacing: 14) {
+            ProductIcon(product: product, installed: model.installed[product.id], size: 62)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(product.name).font(.headline).lineLimit(1)
+                Text(product.description).font(.callout).foregroundStyle(.secondary)
+                    .lineLimit(2).help(product.description)
+                status(product)
             }
-            Spacer()
-            status(product)
+            Spacer(minLength: 8)
             ProductAction(model: model, product: product) { details = product }
             detailsButton(product)
         }
-        .padding(12)
-        .background(.regularMaterial, in: .rect(cornerRadius: 10))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
         .overlay {
-            RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary)
+            RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary)
         }
     }
 
@@ -252,11 +337,27 @@ struct ProductIcon: View {
     let installed: InstalledApp?
     let size: CGFloat
 
+    private var image: NSImage? {
+        let filename: String?
+        switch product.id {
+        case "local.bluebird.folder": filename = "Folder"
+        case "net.mcvnet.bluebird.sync": filename = "Sync"
+        case Product.warbleID: filename = "Warble"
+        default: filename = nil
+        }
+        if let filename, let url = Bundle.main.url(forResource: filename, withExtension: "png", subdirectory: "AppIcons"),
+           let image = NSImage(contentsOf: url) {
+            return image
+        }
+        return installed.map { NSWorkspace.shared.icon(forFile: $0.url.path) }
+    }
+
     var body: some View {
         Group {
-            if let installed {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: installed.url.path))
+            if let image {
+                Image(nsImage: image)
                     .resizable()
+                    .interpolation(.high)
                     .scaledToFit()
             } else {
                 Image(systemName: product.symbol)
@@ -282,12 +383,14 @@ struct ProductAction: View {
         } else if model.hasUpdate(product), model.canInstall(product) {
             Button("Aktualisieren") { Task { await model.performInstall(product) } }
                 .buttonStyle(.borderedProminent)
+                .disabled(model.updatingLauncher)
         } else if model.installed[product.id] != nil {
             Button("Öffnen") { model.open(product) }
                 .buttonStyle(.bordered)
         } else if model.canInstall(product) {
             Button("Installieren") { Task { await model.performInstall(product) } }
                 .buttonStyle(.borderedProminent)
+                .disabled(model.updatingLauncher)
         } else {
             Button("Einrichten", action: showDetails)
                 .buttonStyle(.bordered)

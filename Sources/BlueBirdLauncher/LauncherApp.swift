@@ -5,6 +5,18 @@ import SwiftUI
 typealias ViewState<Value> = SwiftUI.State<Value>
 
 @main
+struct LauncherEntry {
+    @MainActor
+    static func main() async {
+        let arguments = CommandLine.arguments
+        if arguments.dropFirst().first == LauncherUpdate.workerArgument {
+            await LauncherUpdate.runWorker(arguments: arguments)
+        } else {
+            LauncherApp.main()
+        }
+    }
+}
+
 struct LauncherApp: App {
     @ViewState private var model = LauncherModel()
     @AppStorage("showMenuBar") private var showMenuBar = true
@@ -14,9 +26,9 @@ struct LauncherApp: App {
         Window("BlueBird Launcher", id: "library") {
             LibraryView(model: model)
                 .preferredColorScheme(appearance.colorScheme)
-                .frame(minWidth: 720, minHeight: 470)
+                .frame(minWidth: 760, minHeight: 540)
         }
-        .defaultSize(width: 940, height: 610)
+        .defaultSize(width: 1060, height: 690)
         .commands {
             CommandGroup(after: .newItem) {
                 Button("App hinzufügen …") { model.chooseApp() }
@@ -65,7 +77,7 @@ private struct LauncherMenu: View {
         ForEach(model.products.filter { model.installed[$0.id] != nil }) { product in
             Button(product.name) { model.open(product) }
         }
-        Button("Nach Updates suchen") {
+        Button(model.availableLauncherUpdate == nil ? "Nach Updates suchen" : "Launcher-Update anzeigen") {
             openWindow(id: "library")
             NSApp.activate()
             Task { await model.refresh() }

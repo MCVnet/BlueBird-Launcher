@@ -21,7 +21,23 @@ final class LauncherModel {
     @ObservationIgnored private var updateTask: Task<Void, Never>?
     private(set) var installing = Set<String>()
     private(set) var refreshing = false
+    private(set) var launcherRelease: Release?
+    private(set) var launcherCheckMessage: String?
+    private(set) var updatingLauncher = false
+    private(set) var manualLauncherDownload: (version: String, url: URL)?
     var error: String?
+
+    var launcherVersion: String { LauncherUpdate.installed?.versionLabel ?? "Unbekannt" }
+
+    var availableLauncherUpdate: Release? {
+        guard let launcherRelease, Versions.isNewer(launcherRelease.version, than: launcherVersion) else { return nil }
+        return launcherRelease
+    }
+
+    var canUpdateLauncherHere: Bool {
+        guard let release = availableLauncherUpdate, let current = LauncherUpdate.installed else { return false }
+        return LauncherUpdate.canReplace(current.url) && ReleaseService.usableAsset(release, from: LauncherUpdate.repository) != nil
+    }
 
     init() {
         let defaults = UserDefaults.standard
@@ -31,6 +47,10 @@ final class LauncherModel {
             preferences = saved
         } else {
             preferences = Preferences()
+        }
+        let arguments = CommandLine.arguments
+        if let index = arguments.firstIndex(of: LauncherUpdate.errorArgument), arguments.indices.contains(index + 1) {
+            error = arguments[index + 1]
         }
         scan()
         configureAutomaticUpdates(defaults.object(forKey: "automaticUpdates") as? Bool ?? true)
@@ -103,6 +123,15 @@ final class LauncherModel {
         link(app)
     }
 
+    func setDescription(_ description: String, for product: Product) {
+        guard let index = preferences.products.firstIndex(where: { $0.id == product.id }) else { return }
+        let text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        preferences.products[index] = Product(id: product.id, name: product.name,
+                                               description: text.isEmpty ? "Manuell hinzugefügte macOS-App." : text,
+                                               symbol: product.symbol)
+        save()
+    }
+
     func forget(_ product: Product) {
         guard !installing.contains(product.id) else { return }
         preferences.products.removeAll { $0.id == product.id }
@@ -132,12 +161,50 @@ final class LauncherModel {
         guard !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
+        await checkLauncherRelease()
         let sources = products.compactMap { product in repository(for: product).map { (product.id, $0) } }
         for (id, repo) in sources {
             if Task.isCancelled { return }
             await fetchRelease(for: id, from: repo)
         }
         if defaults.bool(forKey: "notifyUpdates") { await notify() }
+    }
+
+    private func checkLauncherRelease() async {
+        do {
+            let release = try await ReleaseService.latest(LauncherUpdate.repository)
+            guard !Task.isCancelled else { return }
+            launcherRelease = release
+            launcherCheckMessage = release == nil ? "Kein Launcher-Release auf GitHub gefunden." : nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            launcherCheckMessage = error.localizedDescription
+        }
+    }
+
+    func updateLauncher() async {
+        guard !updatingLauncher, installing.isEmpty, let current = LauncherUpdate.installed,
+              let release = availableLauncherUpdate else { return }
+        updatingLauncher = true
+        defer { updatingLauncher = false }
+        do {
+            let prepared = try await LauncherUpdate.prepare(release, replacing: current)
+            do {
+                if LauncherUpdate.requiresManualInstall(prepared) {
+                    let url = try LauncherUpdate.saveForManualInstall(prepared, version: release.version)
+                    prepared.discard()
+                    manualLauncherDownload = (release.version, url)
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                } else {
+                    try LauncherUpdate.restart(with: prepared, replacing: current, version: release.version)
+                }
+            } catch {
+                prepared.discard()
+                throw error
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     func configureAutomaticUpdates(_ enabled: Bool) {
@@ -170,7 +237,7 @@ final class LauncherModel {
     }
 
     func performInstall(_ product: Product) async {
-        guard !installing.contains(product.id), let repo = repository(for: product),
+        guard !updatingLauncher, !installing.contains(product.id), let repo = repository(for: product),
               let release = releases[product.id],
               let asset = ReleaseService.usableAsset(release, from: repo) else { return }
         installing.insert(product.id)
@@ -203,15 +270,21 @@ final class LauncherModel {
 
     private func notify() async {
         let center = UNUserNotificationCenter.current()
-        for product in products where hasUpdate(product) {
-            guard let release = releases[product.id], preferences.notified[product.id] != release.version else { continue }
+        var updates = products.compactMap { product -> (String, String, String)? in
+            guard hasUpdate(product), let release = releases[product.id] else { return nil }
+            return (product.id, product.name, release.version)
+        }
+        if let release = availableLauncherUpdate {
+            updates.append((LauncherUpdate.bundleID, "BlueBird Launcher", release.version))
+        }
+        for (id, name, version) in updates where preferences.notified[id] != version {
             let content = UNMutableNotificationContent()
-            content.title = "Update für \(product.name)"
-            content.body = "Version \(release.version) ist verfügbar."
-            let request = UNNotificationRequest(identifier: product.id, content: content, trigger: nil)
+            content.title = "Update für \(name)"
+            content.body = "Version \(version) ist verfügbar."
+            let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
             do {
                 try await center.add(request)
-                preferences.notified[product.id] = release.version
+                preferences.notified[id] = version
                 save()
             } catch {
                 continue

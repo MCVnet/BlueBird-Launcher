@@ -128,6 +128,13 @@ enum Versions {
         return false
     }
 
+    static func areEquivalent(_ first: String, _ second: String) -> Bool {
+        guard var left = components(first), var right = components(second) else { return false }
+        while left.last == 0 { left.removeLast() }
+        while right.last == 0 { right.removeLast() }
+        return left == right
+    }
+
     private static func components(_ version: String) -> [Int]? {
         let value = version.lowercased().hasPrefix("v") ? String(version.dropFirst()) : version
         let base = value.split(separator: "+", maxSplits: 1).first ?? ""
