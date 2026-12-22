@@ -48,3 +48,25 @@ private func asset(_ name: String, repo: String = "MCVnet/BlueBird-Launcher") ->
         digest: "sha256:" + String(repeating: "a", count: 64)
     )
 }
+
+@Test func warbleIsBuiltInAndAppearsOnlyOnce() throws {
+    let custom = Product(id: "de.mcvnet.BlueBirdWarble", name: "Alt", description: "", symbol: "mic")
+    let matches = Product.catalog(adding: [custom]).filter { $0.id == custom.id }
+    #expect(matches.count == 1)
+    #expect(matches.first?.name == "BlueBird Warble")
+    #expect(matches.first?.symbol == "waveform")
+}
+
+@Test func warbleReleaseSourceRespectsOverridesAndOptOut() throws {
+    let id = Product.warbleID
+    let repo = try #require(Product.releaseSource(for: id, overrides: [:]))
+    #expect(repo.description == "MCVnet/BlueBird-Warble")
+    #expect(Product.releaseSource(for: id, overrides: [id: ""]) == nil)
+    #expect(Product.releaseSource(for: id, overrides: [id: "example/custom"])?.description == "example/custom")
+    #expect(Product.releaseSource(for: "unknown", overrides: [:]) == nil)
+    let dmg = asset("BlueBird-Warble-0.4-macos-arm64.dmg", repo: repo.description)
+    let release = Release(tagName: "v0.4", assets: [dmg])
+    #expect(release.version == "0.4")
+    #expect(release.diskImage(for: "arm64")?.name == dmg.name)
+    #expect(release.diskImage(for: "x86_64") == nil)
+}

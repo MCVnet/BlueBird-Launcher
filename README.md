@@ -1,12 +1,12 @@
 # BlueBird Launcher
 
-BlueBird Launcher ist die Zentrale für Bluebird Folder, BlueBird Sync und weitere macOS-Apps. Er zeigt installierte Versionen, öffnet Apps aus dem Katalog oder der Menüleiste und kann sie über öffentliche GitHub-Releases installieren und aktualisieren.
+BlueBird Launcher ist die Zentrale für Bluebird Folder, BlueBird Sync, BlueBird Warble und weitere macOS-Apps. Er zeigt installierte Versionen, öffnet Apps aus dem Katalog oder der Menüleiste und kann sie über öffentliche GitHub-Releases installieren und aktualisieren.
 
 ## Erste Schritte
 
 1. Öffne den Launcher. Die Ansichten **Alle Apps**, **Installiert** und **Updates** stehen als Raster und Liste zur Verfügung.
-2. Ist Folder oder Sync an einem anderen Ort gespeichert, öffne beim entsprechenden Eintrag **Einrichten** und wähle das vorhandene App-Bundle aus. Über **+** kannst du weitere installierte macOS-Apps hinzufügen.
-3. Hinterlege in den App-Details das öffentliche GitHub-Repository des jeweiligen Anbieters. Für Folder und Sync sind lokal vorhandene App-Bundles und frei konfigurierbare Release-Quellen vorgesehen.
+2. Ist Folder, Sync oder Warble an einem anderen Ort gespeichert, öffne beim entsprechenden Eintrag **Einrichten** und wähle das vorhandene App-Bundle aus. Über **+** kannst du weitere installierte macOS-Apps hinzufügen.
+3. Hinterlege in den App-Details das öffentliche GitHub-Repository des jeweiligen Anbieters. Für Warble ist [MCVnet/BlueBird-Warble](https://github.com/MCVnet/BlueBird-Warble) voreingestellt. Ein leer gespeichertes Feld deaktiviert die Quelle. Für Folder und Sync sind lokal vorhandene App-Bundles und frei konfigurierbare Release-Quellen vorgesehen.
 4. Über **Nach Updates suchen** oder mit **⌘R** kannst du GitHub unmittelbar abfragen. Die Einstellungen bieten stündliche Prüfungen, Mitteilungen und die Wahl zwischen Systemdarstellung, Hell und Dunkel.
 
 Für die Direktinstallation benötigt das neueste stabile Release ein passendes `.dmg` mit SHA-256-Digest in der GitHub-API. Ein universelles Image kann auf beiden Architekturen installiert werden. Eindeutige architekturspezifische Images haben Vorrang. Der Launcher prüft den Digest, die Codesignatur und die Bundle-ID. Neue Apps landen in `~/Applications`. Updates ersetzen die gewählte Installation am bisherigen Pfad, nachdem die App beendet wurde.

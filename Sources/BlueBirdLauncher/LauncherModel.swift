@@ -36,10 +36,10 @@ final class LauncherModel {
         configureAutomaticUpdates(defaults.object(forKey: "automaticUpdates") as? Bool ?? true)
     }
 
-    var products: [Product] { Product.builtIn + preferences.products }
+    var products: [Product] { Product.catalog(adding: preferences.products) }
 
     func repository(for product: Product) -> Repository? {
-        preferences.repositories[product.id].flatMap(Repository.init)
+        Product.releaseSource(for: product.id, overrides: preferences.repositories)
     }
 
     func hasUpdate(_ product: Product) -> Bool {
@@ -62,7 +62,15 @@ final class LauncherModel {
             let saved = preferences.paths[product.id].map { URL(fileURLWithPath: $0) }
             let suggested = locations.map { $0.appending(path: "\(product.name).app") }
             let registered = workspace.urlForApplication(withBundleIdentifier: product.id)
-            let candidates = [saved, registered].compactMap { $0 } + suggested
+            var candidates = [saved].compactMap { $0 }
+            let directory = Bundle.main.bundleURL.deletingLastPathComponent()
+            if product.id == Product.warbleID,
+               directory.lastPathComponent == "dist",
+               directory.deletingLastPathComponent().lastPathComponent == "BlueBird-Launcher" {
+                let root = directory.deletingLastPathComponent().deletingLastPathComponent()
+                candidates.append(root.appending(path: "BlueBirdWarble/dist/BlueBird Warble.app"))
+            }
+            candidates += [registered].compactMap { $0 } + suggested
             installed[product.id] = candidates.lazy.compactMap(InstalledApp.init)
                 .first { $0.id == product.id }
         }
@@ -112,7 +120,7 @@ final class LauncherModel {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let repo = Repository(value)
         guard value.isEmpty || repo != nil else { throw LauncherError.invalidRepository }
-        preferences.repositories[product.id] = repo?.description
+        preferences.repositories[product.id] = repo?.description ?? ""
         preferences.notified[product.id] = nil
         releases[product.id] = nil
         releaseMessages[product.id] = nil
@@ -152,11 +160,11 @@ final class LauncherModel {
     private func fetchRelease(for id: String, from repo: Repository) async {
         do {
             let release = try await ReleaseService.latest(repo)
-            guard !Task.isCancelled, preferences.repositories[id] == repo.description else { return }
+            guard !Task.isCancelled, Product.releaseSource(for: id, overrides: preferences.repositories) == repo else { return }
             releases[id] = release
             releaseMessages[id] = release == nil ? "Kein öffentliches Release gefunden." : nil
         } catch {
-            guard !Task.isCancelled, preferences.repositories[id] == repo.description else { return }
+            guard !Task.isCancelled, Product.releaseSource(for: id, overrides: preferences.repositories) == repo else { return }
             releaseMessages[id] = error.localizedDescription
         }
     }
