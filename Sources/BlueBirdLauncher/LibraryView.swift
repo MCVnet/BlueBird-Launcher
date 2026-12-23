@@ -22,7 +22,17 @@ struct LibraryView: View {
     @Binding var listLayout: Bool
     @ViewState private var search = ""
     @ViewState private var inspectedID: Product.ID?
+    @ViewState private var productPanel: ProductPanel?
+    @ViewState private var launchOptions = ""
+    @ViewState private var sortByName = false
     @Environment(\.scenePhase) private var scenePhase
+
+    private struct ProductPanel: Identifiable {
+        let product: Product
+        let action: Action
+        enum Action: String { case notes, versions, launch }
+        var id: String { product.id + action.rawValue }
+    }
 
     private var selection: Binding<LibrarySection?> {
         Binding(get: { model.section }, set: { if let section = $0 { model.section = section } })
@@ -37,9 +47,15 @@ struct LibraryView: View {
     }
 
     private var visibleProducts: [Product] {
-        model.products.filter { product in
+        let visible = model.products.filter { product in
             (model.section != .installed || model.installed[product.id] != nil)
+                && (model.showHiddenApps || !model.isHidden(product))
                 && matchesSearch(product)
+        }
+        guard sortByName else { return visible }
+        return visible.sorted {
+            if model.isPinned($0) != model.isPinned($1) { return model.isPinned($0) }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
     }
 
@@ -80,13 +96,21 @@ struct LibraryView: View {
                         Button("App hinzufügen", systemImage: "plus") { model.chooseApp() }
                             .help("App hinzufügen (⌘O)")
                     }
+                    if model.products.contains(where: { model.hasUpdate($0) && model.canInstall($0) }) {
+                        Button("Alle Apps aktualisieren", systemImage: "arrow.down.to.line") {
+                            Task { await model.updateApps() }
+                        }
+                        .disabled(model.refreshing || model.updatingLauncher || !model.installing.isEmpty)
+                    }
                 }
             }
             .inspector(isPresented: inspectorPresented) {
                 if let product = inspectedProduct {
-                    ProductDetails(model: model, product: product, close: { inspectedID = nil })
+                    ProductDetails(model: model, product: product, close: { inspectedID = nil }) { choose in
+                        productPanel = ProductPanel(product: product, action: choose ? .versions : .notes)
+                    }
                         .id(product.id)
-                        .inspectorColumnWidth(min: 255, ideal: 285, max: 360)
+                        .inspectorColumnWidth(min: 285, ideal: 360, max: 500)
                 }
             }
         }
@@ -100,6 +124,27 @@ struct LibraryView: View {
         }
         .sheet(item: $model.pendingRemoval) { plan in
             AppRemovalSheet(model: model, plan: plan)
+        }
+        .sheet(item: $productPanel) { panel in
+            if panel.action == .launch {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Startoptionen für \(panel.product.name)").font(.headline)
+                    TextField("Ein Argument pro Zeile", text: $launchOptions, axis: .vertical)
+                        .lineLimit(4...7).textFieldStyle(.roundedBorder)
+                    HStack {
+                        Spacer()
+                        Button("Abbrechen") { productPanel = nil }.keyboardShortcut(.cancelAction)
+                        Button("Speichern") {
+                            model.setLaunchArguments(launchOptions, for: panel.product)
+                            productPanel = nil
+                        }
+                        .keyboardShortcut(.defaultAction)
+                    }
+                }
+                .padding(20).frame(width: 440)
+            } else {
+                ReleaseHistoryView(model: model, product: panel.product, selectVersion: panel.action == .versions)
+            }
         }
         .onChange(of: model.section) { search = ""; inspectedID = nil }
         .onChange(of: scenePhase) { _, phase in
@@ -138,17 +183,25 @@ struct LibraryView: View {
                     } else {
                         Button("Suche zurücksetzen") { search = "" }
                     }
+                    if !model.showHiddenApps, model.products.contains(where: model.isHidden) {
+                        Button("Ausgeblendete Apps anzeigen") { model.showHiddenApps = true }
+                    }
                 }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        if model.section == .catalog {
+                        if model.section != .updates {
                             HStack(alignment: .firstTextBaseline) {
-                                Text("Alle Apps").font(.title.weight(.semibold))
+                                Text(model.section == .catalog ? "Alle Apps" : "Installiert").font(.title2.weight(.semibold))
                                     .accessibilityAddTraits(.isHeader)
                                 Spacer()
                                 Text(visibleProducts.count == 1 ? "1 App" : "\(visibleProducts.count) Apps")
                                     .foregroundStyle(.secondary)
+                                Menu {
+                                    Toggle("Nach Namen sortieren", isOn: $sortByName)
+                                    Toggle("Ausgeblendete Apps anzeigen", isOn: $model.showHiddenApps)
+                                } label: { Label("Katalogoptionen", systemImage: "line.3.horizontal.decrease") }
+                                .labelStyle(.iconOnly)
                             }
                         }
                         if listLayout {
@@ -160,9 +213,13 @@ struct LibraryView: View {
                             }
                             .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
                         } else {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 183, maximum: 310), spacing: 14)], spacing: 14) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 440), spacing: 14)], spacing: 14) {
                                 ForEach(visibleProducts) { card($0) }
                             }
+                        }
+                        if let date = model.lastChecked {
+                            Text("Zuletzt geprüft \(date.formatted(date: .omitted, time: .shortened)) · GitHub")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: 1050, alignment: .leading)
@@ -187,32 +244,50 @@ struct LibraryView: View {
     private func inspect(_ product: Product) { inspectedID = product.id }
 
     private func card(_ product: Product) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ProductIcon(product: product, installed: model.installed[product.id], size: 96)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .overlay(alignment: .topTrailing) { detailsButton(product).padding(5) }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(product.name).font(.title3.weight(.semibold))
-                    .lineLimit(1).help(product.name)
-                Text(product.description).foregroundStyle(.secondary)
-                    .lineLimit(3, reservesSpace: true).help(product.description)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                ProductIcon(product: product, installed: model.installed[product.id], size: 68)
+                VStack(alignment: .leading, spacing: 4) {
+                    Button(product.name) { inspect(product) }
+                        .buttonStyle(.plain)
+                        .font(.headline)
+                    Text(product.description).font(.callout).foregroundStyle(.secondary)
+                        .lineLimit(2, reservesSpace: true).help(product.description)
+                    versionSummary(product).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Menu {
+                    appCommands(product)
+                } label: { Label("Aktionen für \(product.name)", systemImage: "ellipsis") }
+                .menuStyle(.borderlessButton)
+                .labelStyle(.iconOnly)
+                .fixedSize()
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 10)
-            Divider()
             HStack(spacing: 8) {
-                installationLabel(product)
+                if model.isPinned(product) {
+                    Image(systemName: "pin.fill").foregroundStyle(.secondary)
+                        .accessibilityLabel("Angeheftet")
+                }
+                if let release = model.releases[product.id], let repo = model.repository(for: product),
+                   let bytes = ReleaseService.usableAsset(release, from: repo)?.size {
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 0)
                 catalogAction(product)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
         }
+        .padding(12)
         .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary) }
         .contextMenu { appCommands(product) }
+    }
+
+    private func versionSummary(_ product: Product) -> some View {
+        let available = model.releases[product.id]?.version
+        let installed = model.installed[product.id]?.versionLabel
+        return Text(installed.map { "Installiert \($0)" } ?? "Nicht installiert")
+            + Text(available.map { "  ·  GitHub \($0)" } ?? "")
     }
 
     private func listRow(_ product: Product) -> some View {
@@ -237,6 +312,11 @@ struct LibraryView: View {
             Button("Öffnen") { model.open(product) }
                 .accessibilityLabel("\(product.name) öffnen")
                 .disabled(model.installing.contains(product.id))
+            if model.hasUpdate(product), model.canInstall(product) {
+                Button("Aktualisieren") { Task { await model.performInstall(product) } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.updatingLauncher || model.installing.contains(product.id))
+            }
         } else if model.installing.contains(product.id) {
             ProgressView().controlSize(.small).accessibilityLabel("Installation läuft")
         } else if model.canInstall(product), model.manualDownload(for: product) == nil {
@@ -281,6 +361,20 @@ struct LibraryView: View {
                 .disabled(model.updatingLauncher || model.installing.contains(product.id))
         }
         Button("Details anzeigen") { inspect(product) }
+        if let repo = model.repository(for: product) {
+            Button("Versionshinweise …") { productPanel = ProductPanel(product: product, action: .notes) }
+            Button("Version auswählen …") { productPanel = ProductPanel(product: product, action: .versions) }
+            Divider()
+            Link("GitHub-Repository", destination: repo.page)
+            Link("Alle Versionen", destination: repo.releasePage)
+        }
+        Divider()
+        Button(model.isPinned(product) ? "Anheftung lösen" : "Oben anheften") { model.togglePin(product) }
+        Button("Startoptionen …") {
+            launchOptions = model.launchArguments(for: product)
+            productPanel = ProductPanel(product: product, action: .launch)
+        }
+        Button(model.isHidden(product) ? "App einblenden" : "App ausblenden") { model.toggleHidden(product) }
     }
 }
 

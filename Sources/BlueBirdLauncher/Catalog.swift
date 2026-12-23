@@ -92,19 +92,34 @@ struct Repository: Hashable, Sendable, CustomStringConvertible {
     }
 
     var description: String { "\(owner)/\(name)" }
+    var page: URL { URL(string: "https://github.com/\(description)")! }
     var releasePage: URL { URL(string: "https://github.com/\(description)/releases")! }
     var latestAPI: URL { URL(string: "https://api.github.com/repos/\(description)/releases/latest")! }
+    var historyAPI: URL { URL(string: "https://api.github.com/repos/\(description)/releases?per_page=100")! }
 }
 
-struct Release: Decodable, Sendable {
+struct Release: Decodable, Sendable, Identifiable {
     struct Asset: Decodable, Sendable {
         let name: String
         let browserDownloadUrl: URL
         let digest: String?
+        var size: Int? = nil
     }
 
     let tagName: String
     let assets: [Asset]
+    var body: String? = nil
+    var publishedAt: Date? = nil
+    var draft: Bool? = nil
+    var prerelease: Bool? = nil
+    var id: String { tagName }
+
+    var notes: String? {
+        guard let text = body?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
+    }
+
+    var stable: Bool { draft != true && prerelease != true && Versions.areEquivalent(version, version) }
 
     var version: String {
         tagName.lowercased().hasPrefix("v") ? String(tagName.dropFirst()) : tagName

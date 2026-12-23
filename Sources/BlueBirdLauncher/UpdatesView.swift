@@ -51,6 +51,13 @@ struct UpdatesView: View {
                         VStack(spacing: 0) {
                             if showLauncher {
                                 launcherRow
+                                if let release = model.availableLauncherUpdate {
+                                    DisclosureGroup("Versionshinweise zu \(release.version)") {
+                                        ReleaseNotes(release: release).padding(.top, 8)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.bottom, 12)
+                                }
                                 if !products.isEmpty { Divider() }
                             }
                             ForEach(products) { product in

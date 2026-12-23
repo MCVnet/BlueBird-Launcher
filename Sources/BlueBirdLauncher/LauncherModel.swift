@@ -11,6 +11,11 @@ final class LauncherModel {
         var paths: [String: String] = [:]
         var repositories: [String: String] = [:]
         var notified: [String: String] = [:]
+        var installDirectory: String?
+        var productDirectories: [String: String]?
+        var pinned: Set<String>?
+        var hidden: Set<String>?
+        var launchArguments: [String: [String]]?
     }
 
     private let defaults: UserDefaults
@@ -22,6 +27,7 @@ final class LauncherModel {
     private(set) var installing = Set<String>()
     private(set) var refreshing = false
     private(set) var hasCheckedUpdates = false
+    private(set) var lastChecked: Date?
     private(set) var installFailures: [String: String] = [:]
     var pendingRemoval: AppRemoval?
     private(set) var completedUpdates: [String: String] = [:]
@@ -64,7 +70,78 @@ final class LauncherModel {
         configureAutomaticUpdates(defaults.object(forKey: "automaticUpdates") as? Bool ?? true)
     }
 
-    var products: [Product] { Product.catalog(adding: preferences.products) }
+    var products: [Product] {
+        let all = Product.catalog(adding: preferences.products)
+        return all.filter(isPinned) + all.filter { !isPinned($0) }
+    }
+
+    var showHiddenApps = false
+    var defaultInstallDirectory: URL {
+        preferences.installDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications")
+    }
+
+    func installDirectory(for product: Product) -> URL {
+        preferences.productDirectories?[product.id].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? defaultInstallDirectory
+    }
+
+    func chooseInstallDirectory(for product: Product? = nil) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Auswählen"
+        panel.directoryURL = product.map(installDirectory) ?? defaultInstallDirectory
+        guard panel.runModal() == .OK, let url = panel.url?.resolvingSymlinksInPath() else { return }
+        do {
+            try ReleaseService.validateInstallDirectory(url)
+            if let product {
+                var directories = preferences.productDirectories ?? [:]
+                directories[product.id] = url.path
+                preferences.productDirectories = directories
+            } else {
+                preferences.installDirectory = url.path
+            }
+            save()
+            scan()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func resetInstallDirectory(for product: Product? = nil) {
+        if let product { preferences.productDirectories?[product.id] = nil }
+        else { preferences.installDirectory = nil }
+        save()
+        scan()
+    }
+
+    func isPinned(_ product: Product) -> Bool { preferences.pinned?.contains(product.id) == true }
+    func isHidden(_ product: Product) -> Bool { preferences.hidden?.contains(product.id) == true }
+
+    func togglePin(_ product: Product) {
+        var ids = preferences.pinned ?? []
+        if !ids.insert(product.id).inserted { ids.remove(product.id) }
+        preferences.pinned = ids
+        save()
+    }
+
+    func toggleHidden(_ product: Product) {
+        var ids = preferences.hidden ?? []
+        if !ids.insert(product.id).inserted { ids.remove(product.id) }
+        preferences.hidden = ids
+        save()
+    }
+
+    func launchArguments(for product: Product) -> String {
+        preferences.launchArguments?[product.id]?.joined(separator: "\n") ?? ""
+    }
+
+    func setLaunchArguments(_ text: String, for product: Product) {
+        var arguments = preferences.launchArguments ?? [:]
+        arguments[product.id] = text.split(whereSeparator: \.isNewline).map(String.init)
+        preferences.launchArguments = arguments
+        save()
+    }
 
     func repository(for product: Product) -> Repository? {
         Product.releaseSource(for: product.id, overrides: preferences.repositories)
@@ -75,10 +152,10 @@ final class LauncherModel {
         return Versions.isNewer(release.version, than: installed.version)
     }
 
-    func manualDownload(for product: Product) -> URL? {
+    func manualDownload(for product: Product, version: String? = nil) -> URL? {
         guard let download = manualProductDownloads[product.id],
-              download.version == releases[product.id]?.version,
-              installed[product.id] == nil || hasUpdate(product),
+              download.version == (version ?? releases[product.id]?.version),
+              version != nil || installed[product.id] == nil || hasUpdate(product),
               FileManager.default.fileExists(atPath: download.url.path) else { return nil }
         return download.url
     }
@@ -96,7 +173,7 @@ final class LauncherModel {
         ]
         for product in products {
             let saved = preferences.paths[product.id].map { URL(fileURLWithPath: $0) }
-            let suggested = locations.map { $0.appending(path: "\(product.name).app") }
+            let suggested = ([installDirectory(for: product)] + locations).map { $0.appending(path: "\(product.name).app") }
             let registered = workspace.urlForApplication(withBundleIdentifier: product.id)
             var candidates = [saved].compactMap { $0 }
             let directory = Bundle.main.bundleURL.deletingLastPathComponent()
@@ -155,6 +232,10 @@ final class LauncherModel {
         preferences.paths[product.id] = nil
         preferences.repositories[product.id] = nil
         preferences.notified[product.id] = nil
+        preferences.productDirectories?[product.id] = nil
+        preferences.launchArguments?[product.id] = nil
+        preferences.pinned?.remove(product.id)
+        preferences.hidden?.remove(product.id)
         installed[product.id] = nil
         releases[product.id] = nil
         releaseMessages[product.id] = nil
@@ -231,6 +312,13 @@ final class LauncherModel {
         await refresh()
     }
 
+    func updateApps() async {
+        openUpdates()
+        for product in products where hasUpdate(product) && canInstall(product) {
+            await performInstall(product)
+        }
+    }
+
     func refresh() async {
         scan()
         guard !refreshing else { return }
@@ -244,6 +332,7 @@ final class LauncherModel {
         }
         guard !Task.isCancelled else { return }
         hasCheckedUpdates = true
+        lastChecked = .now
         if defaults.bool(forKey: "notifyUpdates") { await notify() }
     }
 
@@ -315,19 +404,22 @@ final class LauncherModel {
         }
     }
 
-    func performInstall(_ product: Product) async {
+    func performInstall(_ product: Product, selected: Release? = nil) async {
         guard !updatingLauncher, !installing.contains(product.id), let repo = repository(for: product),
-              let release = releases[product.id],
-              installed[product.id] == nil || hasUpdate(product),
+              let release = selected ?? releases[product.id], release.stable,
+              selected != nil || installed[product.id] == nil || hasUpdate(product),
               let asset = ReleaseService.usableAsset(release, from: repo) else { return }
         let isUpdate = installed[product.id] != nil
+        let installDirectory = preferences.productDirectories?[product.id] != nil || preferences.installDirectory != nil
+            ? self.installDirectory(for: product) : nil
         installFailures[product.id] = nil
         completedUpdates[product.id] = nil
         installing.insert(product.id)
         defer { installing.remove(product.id) }
         do {
             let result = try await ReleaseService.install(
-                asset, releaseVersion: release.version, product: product, replacing: installed[product.id]
+                asset, releaseVersion: release.version, product: product, replacing: installed[product.id],
+                directory: installDirectory, explicitlySelected: selected != nil
             )
             switch result {
             case .installed(let url):
@@ -346,7 +438,9 @@ final class LauncherModel {
 
     func open(_ product: Product) {
         guard let app = installed[product.id] else { return }
-        NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.arguments = preferences.launchArguments?[product.id] ?? []
+        NSWorkspace.shared.openApplication(at: app.url, configuration: configuration) { _, error in
             guard let message = error?.localizedDescription else { return }
             Task { @MainActor in self.error = message }
         }

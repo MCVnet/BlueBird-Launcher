@@ -127,6 +127,17 @@ private struct LauncherSettings: View {
                 }
                 Toggle("In der Menüleiste anzeigen", isOn: $showMenuBar)
             }
+            Section("Installation") {
+                LabeledContent("Standardordner") {
+                    VStack(alignment: .trailing) {
+                        Text(model.defaultInstallDirectory.path).textSelection(.enabled)
+                        HStack {
+                            Button("Standard verwenden") { model.resetInstallDirectory() }
+                            Button("Ordner wählen …") { model.chooseInstallDirectory() }
+                        }
+                    }
+                }
+            }
             Section("Updates") {
                 Toggle("Automatisch nach Updates suchen", isOn: $automaticUpdates)
                     .onChange(of: automaticUpdates) { _, enabled in model.configureAutomaticUpdates(enabled) }

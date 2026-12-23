@@ -1,6 +1,30 @@
 import Foundation
 import Testing
+import Foundation
 @testable import BlueBirdLauncher
+
+@Test func publishedReleaseCarriesSizeAndNotesAndExplicitSelectionCanDowngrade() throws {
+    let payload = """
+        {"tag_name":"v1.4","body":"Neue Suche","published_at":"2026-12-23T12:00:00Z",
+         "prerelease":false,"draft":false,"assets":[{"name":"App-macos-universal.dmg",
+         "browser_download_url":"https://github.com/MCVnet/BlueBird-Folder/releases/download/v1.4/App-macos-universal.dmg",
+         "size":42000}]}
+        """
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    decoder.dateDecodingStrategy = .iso8601
+    let release = try decoder.decode(Release.self, from: Data(payload.utf8))
+    #expect(release.stable)
+    #expect(release.notes == "Neue Suche")
+    #expect(release.publishedAt != nil)
+    #expect(release.assets.first?.size == 42000)
+    try ReleaseService.verifyVersion("1.4", releaseVersion: release.version,
+                                     installedVersion: "1.5", explicitlySelected: true)
+    #expect(throws: LauncherError.self) {
+        try ReleaseService.verifyVersion("1.3", releaseVersion: release.version,
+                                         installedVersion: "1.5", explicitlySelected: true)
+    }
+}
 
 @Test func rejectsRepositoryInputsOutsidePublicGitHubPath() {
     #expect(Repository("https://github.com/MCVnet/BlueBird-Launcher")?.description == "MCVnet/BlueBird-Launcher")

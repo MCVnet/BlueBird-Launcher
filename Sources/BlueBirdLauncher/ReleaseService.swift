@@ -6,7 +6,7 @@ import Security
 enum LauncherError: LocalizedError {
     case invalidRepository, networkResponse(Int), invalidDownload, checksumMismatch
     case incompatibleImage, invalidSignature, running, destinationOccupied, changedInstallation
-    case releaseVersionMismatch, signingTeamChanged
+    case releaseVersionMismatch, signingTeamChanged, invalidInstallDirectory
     case commandFailed(String)
 
     var errorDescription: String? {
@@ -22,6 +22,7 @@ enum LauncherError: LocalizedError {
         case .changedInstallation: "Die installierte App hat sich geändert. Aktualisiere die Übersicht und versuche es erneut."
         case .releaseVersionMismatch: "Die App-Version im DMG passt nicht zum Release oder ist nicht neuer als die installierte Version."
         case .signingTeamChanged: "Die Signatur gehört zu einem anderen Entwicklerteam als die installierte App."
+        case .invalidInstallDirectory: "Wähle einen beschreibbaren Ordner auf einem lokalen Volume außerhalb anderer Apps."
         case .commandFailed(let details): details
         }
     }
@@ -43,7 +44,24 @@ enum InstallationResult: Sendable {
 
 enum ReleaseService {
     static func latest(_ repository: Repository) async throws -> Release? {
-        var request = URLRequest(url: repository.latestAPI, timeoutInterval: 30)
+        try await fetch(Release.self, at: repository.latestAPI)
+    }
+
+    static func history(_ repository: Repository) async throws -> [Release] {
+        var releases: [Release] = []
+        var page = 1
+        while true {
+            let url = repository.historyAPI.appending(queryItems: [URLQueryItem(name: "page", value: String(page))])
+            let batch = try await fetch([Release].self, at: url) ?? []
+            releases += batch
+            guard batch.count == 100 else { break }
+            page += 1
+        }
+        return releases.filter(\.stable).sorted { Versions.isNewer($0.version, than: $1.version) }
+    }
+
+    private static func fetch<Value: Decodable>(_ type: Value.Type, at url: URL) async throws -> Value? {
+        var request = URLRequest(url: url, timeoutInterval: 30)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("BlueBirdLauncher", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -52,7 +70,8 @@ enum ReleaseService {
         guard status == 200 else { throw LauncherError.networkResponse(status) }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(Release.self, from: data)
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(type, from: data)
     }
 
     static var architecture: String {
@@ -79,11 +98,13 @@ enum ReleaseService {
     }
 
     static func install(
-        _ asset: Release.Asset, releaseVersion: String, product: Product, replacing installed: InstalledApp?
+        _ asset: Release.Asset, releaseVersion: String, product: Product, replacing installed: InstalledApp?,
+        directory: URL? = nil, explicitlySelected: Bool = false
     ) async throws -> InstallationResult {
         let files = FileManager.default
         let applications = files.homeDirectoryForCurrentUser.appending(path: "Applications", directoryHint: .isDirectory)
-        let parent = installed?.url.deletingLastPathComponent() ?? applications
+        let parent = installed?.url.deletingLastPathComponent() ?? directory ?? applications
+        if installed == nil, let directory { try validateInstallDirectory(directory) }
         let canWrite = files.isWritableFile(atPath: parent.path)
             || (installed == nil && !files.fileExists(atPath: parent.path))
         let prepared = try await prepare(asset, bundleID: product.id,
@@ -91,7 +112,8 @@ enum ReleaseService {
         defer { prepared.discard() }
 
         guard let candidate = InstalledApp(prepared.app) else { throw LauncherError.incompatibleImage }
-        try verifyVersion(candidate.version, releaseVersion: releaseVersion, installedVersion: installed?.version)
+        try verifyVersion(candidate.version, releaseVersion: releaseVersion, installedVersion: installed?.version,
+                          explicitlySelected: explicitlySelected)
         if let installed {
             try verifySigningContinuity(from: installed.url, to: prepared.app)
         }
@@ -119,10 +141,24 @@ enum ReleaseService {
         return .installed(destination)
     }
 
-    static func verifyVersion(_ candidate: String, releaseVersion: String, installedVersion: String?) throws {
+    static func verifyVersion(
+        _ candidate: String, releaseVersion: String, installedVersion: String?, explicitlySelected: Bool = false
+    ) throws {
         guard Versions.areEquivalent(candidate, releaseVersion),
-              installedVersion.map({ Versions.isNewer(candidate, than: $0) }) ?? true else {
+              explicitlySelected || (installedVersion.map({ Versions.isNewer(candidate, than: $0) }) ?? true) else {
             throw LauncherError.releaseVersionMismatch
+        }
+    }
+
+    static func validateInstallDirectory(_ directory: URL) throws {
+        let values = try? directory.resourceValues(forKeys: [.isDirectoryKey, .volumeIsLocalKey, .volumeIsReadOnlyKey])
+        guard directory.isFileURL, values?.isDirectory == true, values?.volumeIsLocal == true,
+              values?.volumeIsReadOnly == false,
+              !directory.pathComponents.contains(where: {
+                  $0.lowercased().hasSuffix(".app") || [".trash", ".trashes", "apptranslocation"].contains($0.lowercased())
+              }),
+              FileManager.default.isWritableFile(atPath: directory.path) else {
+            throw LauncherError.invalidInstallDirectory
         }
     }
 

@@ -13,6 +13,14 @@ BlueBird Launcher ist die Zentrale für Bluebird Folder, BlueBird Sync, BlueBird
 
 Für die Direktinstallation benötigt das neueste stabile Release ein passendes `.dmg` mit SHA-256-Digest in der GitHub-API. Ein universelles Image kann auf beiden Architekturen installiert werden. Eindeutige architekturspezifische Images haben Vorrang. Der Launcher prüft Digest, Codesignatur, Bundle-ID und Release-Version. Direkt installierbare neue Apps landen in `~/Applications`. Updates ersetzen die gewählte Installation am bisherigen Pfad, nachdem die App beendet wurde. Wenn die direkte Installation nicht möglich ist, legt der Launcher das geprüfte DMG in **Downloads** ab und zeigt es im Finder. Unter **Updates** steht die installierte neben der verfügbaren Version.
 
+## App-Verwaltung und Release-Archiv
+
+Wähle unter **Einstellungen → Installation** den Standardordner. In den App-Details lässt sich pro App ein anderer Ordner für Neuinstallationen festlegen. Installierte Apps werden an ihrem bisherigen Speicherort aktualisiert.
+
+Im App-Menü stehen Versionshinweise, Versionsauswahl, Anheften, Ausblenden und Startoptionen. Der Versionsdialog lädt stabile Veröffentlichungen aus dem zugehörigen GitHub-Repository.
+
+Jede veröffentlichte Version erhält einen eigenen GitHub-Tag mit signiertem DMG, SHA-256 und Versionshinweisen. Frühere Releases bleiben im jeweiligen Repository abrufbar. Die Archivprüfung kontrolliert Launcher, Folder, Sync und Warble über die GitHub-API.
+
 ## Launcher selbst aktualisieren
 
 Ab Version 0.2.0 prüft der Launcher sein eigenes [GitHub-Repository](https://github.com/MCVnet/BlueBird-Launcher/releases) auf neuere stabile Releases. Bei einem verfügbaren Update prüft **Update laden** das passende DMG anhand der GitHub-Prüfsumme sowie der Bundle-ID, Signatur und Version. Bei einem direkt installierbaren Release tauscht er die App aus und startet sie neu. Schlägt das Öffnen fehl, wird die bisherige App wiederhergestellt. Ad hoc signierte Releases legt der Launcher als geprüftes DMG in **Downloads** ab und zeigt sie im Finder. Auf einem schreibgeschützten Installationsmedium oder bei einem Release ohne passendes DMG führt der GitHub-Link zur Release-Seite.
