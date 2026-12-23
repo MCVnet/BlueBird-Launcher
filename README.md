@@ -1,5 +1,7 @@
 # BlueBird Launcher
 
+<img src="Resources/BlueBirdLauncher.png" alt="BlueBird Launcher Logo" width="64">
+
 BlueBird Launcher ist die Zentrale für Bluebird Folder, BlueBird Sync, BlueBird Warble und weitere macOS-Apps. Er zeigt installierte Versionen, öffnet Apps aus dem Katalog oder der Menüleiste und kann sie über öffentliche GitHub-Releases installieren und aktualisieren.
 
 ## Erste Schritte
