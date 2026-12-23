@@ -16,11 +16,11 @@ Die offiziellen GitHub-Quellen für Folder, Sync und Warble sind voreingestellt.
 
 ### Apps und Funktionen finden
 
-Die Ansichten **Katalog**, **Installiert** und **Updates** zeigen den Zustand jeder App. Öffne **Details** für Einsatzzweck, verfügbare Version, Versionshinweise und Verwaltung. Mit **⌘1** und **⌘2** wechselst du zwischen Raster und Liste.
+Die Filter **Alle Apps**, **Installiert** und **Updates** stehen über dem Raster. Jede App-Karte zeigt das BlueBird-Icon, den Versionsstand und die wichtigsten Funktionen. Für verfügbare GitHub-Pakete wird die Downloadgröße des passenden DMGs angezeigt. **⌘K** fokussiert die Suche und **⌘1** oder **⌘2** wechseln die Ansicht.
 
 ### Installationsordner wählen
 
-Unter **Einstellungen** legst du den Standardordner fest. Unter **App-Details → Verwalten** kannst du für jede App einen eigenen Ordner wählen. Ein Update ersetzt das vorhandene App-Bundle an seinem bisherigen Pfad.
+Neue Apps werden standardmäßig unter **Programme** (`/Applications`) installiert. Unter **Einstellungen** kannst du den Standardordner ändern. Unter **App-Details → Verwalten** kannst du für jede App einen eigenen Ordner wählen. Ein Update ersetzt das vorhandene App-Bundle an seinem bisherigen Pfad.
 
 ### Versionen und lokale Apps verwalten
 
@@ -34,7 +34,7 @@ Vor der Entfernung zeigt der Launcher das App-Bundle und erkannte app-spezifisch
 
 1. Lade das aktuelle Universal-DMG aus den [GitHub Releases](https://github.com/MCVnet/BlueBird-Launcher/releases/latest).
 2. Öffne das DMG einmalig, ziehe **BlueBird Launcher** nach **Programme** und öffne die installierte App.
-3. Wähle im **Katalog** bei Folder, Sync oder Warble **Installieren**. Über **⌘R** fragst du die neuesten GitHub-Versionen ab. Die danach verfügbaren Direktupdates startest du unter **Updates**.
+3. Wähle unter **Alle Apps** bei Folder, Sync oder Warble **Installieren**. Über **⌘R** fragst du die neuesten GitHub-Versionen ab. Die danach verfügbaren Direktupdates startest du unter **Updates**.
 
 Direktupdates benötigen ein zur Architektur passendes GitHub-DMG. Der Launcher prüft Prüfsumme, Signatur, Bundle-ID und Version vor dem Austausch. Ältere Ad-hoc-Pakete können weiterhin einen manuellen Installationsschritt erfordern.
 

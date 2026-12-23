@@ -43,6 +43,8 @@ enum InstallationResult: Sendable {
 }
 
 enum ReleaseService {
+    static let defaultInstallDirectory = URL(fileURLWithPath: "/Applications", isDirectory: true)
+
     static func latest(_ repository: Repository) async throws -> Release? {
         try await fetch(Release.self, at: repository.latestAPI)
     }
@@ -102,8 +104,7 @@ enum ReleaseService {
         directory: URL? = nil, explicitlySelected: Bool = false
     ) async throws -> InstallationResult {
         let files = FileManager.default
-        let applications = files.homeDirectoryForCurrentUser.appending(path: "Applications", directoryHint: .isDirectory)
-        let parent = installed?.url.deletingLastPathComponent() ?? directory ?? applications
+        let parent = installed?.url.deletingLastPathComponent() ?? directory ?? defaultInstallDirectory
         if installed == nil, let directory { try validateInstallDirectory(directory) }
         let canWrite = files.isWritableFile(atPath: parent.path)
             || (installed == nil && !files.fileExists(atPath: parent.path))

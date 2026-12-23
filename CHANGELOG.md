@@ -2,6 +2,13 @@
 
 Die Versionsnummern verlinken auf die jeweiligen GitHub-Releases mit Download und Prüfnachweis.
 
+## [0.3.2](https://github.com/MCVnet/BlueBird-Launcher/releases/tag/v0.3.2)
+
+- Kompaktes Raster mit BlueBird-Icons, Kurzbeschreibungen, Kernfunktionen und direkten App-Aktionen.
+- Dateigröße des passenden GitHub-Downloads direkt auf jeder Karte, sobald GitHub diese Angabe liefert.
+- Kopfzeile mit Suche, Schnellfiltern und Wechsel zwischen Raster und Liste.
+- `/Applications` als Standardordner für neue Installationen.
+
 ## [0.3.1](https://github.com/MCVnet/BlueBird-Launcher/releases/tag/v0.3.1)
 
 - Katalog mit großen Original-Icons und drei sichtbaren Kernfunktionen je Karte.

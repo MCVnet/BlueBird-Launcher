@@ -21,7 +21,7 @@ struct LauncherApp: App {
     @ViewState private var model = LauncherModel()
     @AppStorage("listLayout") private var listLayout = false
     @AppStorage("showMenuBar") private var showMenuBar = true
-    @AppStorage("appearance") private var appearance = Appearance.system
+    @AppStorage("appearance") private var appearance = Appearance.dark
     private static let menuIcon: NSImage? = {
         guard let url = Bundle.main.url(forResource: "MenuIcon", withExtension: "png"),
               let image = NSImage(contentsOf: url) else { return nil }
@@ -31,14 +31,14 @@ struct LauncherApp: App {
     }()
 
     var body: some Scene {
-        Window("Katalog", id: "library") {
+        Window("BlueBird Launcher", id: "library") {
             LibraryView(model: model, listLayout: $listLayout)
                 .preferredColorScheme(appearance.colorScheme)
                 .frame(minWidth: 720, minHeight: 410)
         }
-        .defaultSize(width: 1180, height: 640)
+        .defaultSize(width: 1280, height: 640)
+        .windowStyle(.hiddenTitleBar)
         .commands {
-            SidebarCommands()
             CommandGroup(after: .sidebar) {
                 Button("Als Raster") { listLayout = false }
                     .keyboardShortcut("1")

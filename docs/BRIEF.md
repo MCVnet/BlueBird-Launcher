@@ -1,15 +1,9 @@
 # BlueBird Launcher
 
-## Design plan
+## Rasterentwurf für 0.3.2
 
-- **Fenster**. Nativer macOS-Katalog mit Seitenleiste, Raster oder Liste und einem App-Inspektor. Systemfarben und BlueBird-Icons kennzeichnen die Suite.
-- **Navigation**. Katalog, installierte Apps und Updates in der Seitenleiste. Der Inspektor zeigt Übersicht, Versionshinweise und Verwaltung. Die Einstellungen enthalten den Standard-Installationsordner.
-- **Befehle**. Öffnen und Installieren stehen direkt an den Apps. Das App-Menü enthält Versionswahl, Anheften, Ausblenden, Startoptionen, Finder, GitHub und Deinstallation. ⌘R prüft Updates, ⌘1 und ⌘2 wechseln die Ansicht.
-- **Leere Ansichten**. Der Katalog bietet das Hinzufügen vorhandener Apps und das Wiedereinblenden. Die Update-Ansicht unterscheidet einen aktuellen Stand von nicht erreichbaren Quellen.
-- **Eindruck**. Kompakte Karten, klare Zustände und native Bedienelemente für eine ruhige, schnelle Bedienung.
-
-## Katalog mit sichtbaren App-Funktionen
-
-Im Raster stehen drei Karten nebeneinander, sobald die Fensterbreite ausreicht. Bei geringer Breite fallen sie auf zwei und danach auf eine Spalte zurück. Die Liste zeigt dieselben App-Funktionen in einem kompakteren Layout. Der Inspektor beginnt mit Erläuterungen zu den Funktionen und zeigt danach Versions- und Download-Informationen.
-
-Jede Karte verbindet das originale App-Symbol und eine dezente blaue, türkise oder violette Fläche mit drei priorisierten Funktionen. Die Systemfarben tragen Text, Trennlinien und Status in hellem und dunklem Erscheinungsbild. Die macOS-Systemschrift setzt den Katalogtitel in Large Title, App-Namen in Title 2 und Funktionen in Callout. Der Katalog verwendet keine eigene Animation.
+- **Fenster**. Die durchgehende Ansicht setzt den freigegebenen BlueBird-Rasterentwurf um. Die Kopfzeile enthält Marke, Suche und Einstellungen. Eine zweite Zeile enthält die Schnellfilter, Sortierung und Update-Aktionen.
+- **App-Karten**. Jede Karte zeigt das originale Icon, die Kurzbeschreibung, den Versionsstand und bis zu drei Kernfunktionen. Die Downloadgröße stammt aus dem passenden öffentlichen GitHub-Asset für diesen Mac. Auf den Karten stehen die passenden Start- und Installationsaktionen sowie Versionshinweise.
+- **Verwaltung**. Details, Versionswahl, Anheften, Ausblenden, Finder und Deinstallation stehen im App-Menü. Der Launcher selbst hat eine eigene Karte und verwendet seinen bestehenden Selbstupdate-Ablauf.
+- **Bedienung**. ⌘K fokussiert die Suche, ⌘R prüft Updates, ⌘1 und ⌘2 wechseln die Ansicht. Das Raster passt die Spalten an die Fensterbreite an. Hell und Dunkel bleiben in den Einstellungen verfügbar.
+- **Installationsort**. Die Fußzeile zeigt den Standardordner. Neue Installationen gehen standardmäßig nach `/Applications`. Pro App gewählte Pfade und der Speicherort bestehender Installationen werden beim Update berücksichtigt.

@@ -78,7 +78,7 @@ final class LauncherModel {
     var showHiddenApps = false
     var defaultInstallDirectory: URL {
         preferences.installDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications")
+            ?? ReleaseService.defaultInstallDirectory
     }
 
     func installDirectory(for product: Product) -> URL {
@@ -168,8 +168,8 @@ final class LauncherModel {
     func scan() {
         let workspace = NSWorkspace.shared
         let locations = [
-            FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications"),
-            URL(fileURLWithPath: "/Applications", isDirectory: true)
+            ReleaseService.defaultInstallDirectory,
+            FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications", directoryHint: .isDirectory)
         ]
         for product in products {
             let saved = preferences.paths[product.id].map { URL(fileURLWithPath: $0) }
@@ -183,7 +183,7 @@ final class LauncherModel {
                 let root = directory.deletingLastPathComponent().deletingLastPathComponent()
                 candidates.append(root.appending(path: "BlueBirdWarble/dist/BlueBird Warble.app"))
             }
-            candidates += [registered].compactMap { $0 } + suggested
+            candidates += suggested + [registered].compactMap { $0 }
             installed[product.id] = candidates.lazy.compactMap(InstalledApp.init)
                 .first { $0.id == product.id }
         }

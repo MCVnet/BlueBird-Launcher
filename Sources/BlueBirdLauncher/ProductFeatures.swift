@@ -24,13 +24,17 @@ extension Product {
         }
     }
 
-    var cardTint: Color {
-        switch id {
-        case Self.folderID: .blue
-        case Self.syncID: .teal
-        case Self.warbleID: .purple
-        default: .accentColor
+    func cardTint(for scheme: ColorScheme) -> Color {
+        let dark = scheme == .dark
+        let hex: UInt32 = switch id {
+        case Self.folderID: dark ? 0x83BAFF : 0x254E91
+        case Self.syncID: dark ? 0x71D7C2 : 0x17675A
+        case Self.warbleID: dark ? 0xD3A7F3 : 0x70418E
+        case LauncherUpdate.bundleID: dark ? 0xE1AB76 : 0x915825
+        default: dark ? 0x8EBEFF : 0x27558C
         }
+        return Color(red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 255) / 255,
+                     blue: Double(hex & 255) / 255)
     }
 
     var features: [ProductFeature] {
@@ -55,6 +59,12 @@ extension Product {
                 .init("Besprechungen transkribieren", "person.2", "Zeichne mit Freigabe Mikrofon und Systemton auf und transkribiere die Aufnahme."),
                 .init("Audiodateien transkribieren", "waveform", "Öffne vorhandene Audiodateien und wandle sie auf dem Mac in Text um."),
                 .init("Lokale Modelle und Verlauf", "internaldrive", "Wähle passende Modelle und öffne gespeicherte Transkriptionen erneut.")
+            ]
+        case LauncherUpdate.bundleID:
+            [
+                .init("Direktupdates", "arrow.down.circle", "Beziehe geprüfte Updates aus den offiziellen GitHub-Releases."),
+                .init("Versionsauswahl", "list.bullet", "Lies Versionshinweise und wähle verfügbare Versionen der Tools."),
+                .init("Deinstallation", "trash", "Prüfe vorab, welche App-Dateien in den Papierkorb kommen.")
             ]
         default: []
         }
