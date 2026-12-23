@@ -21,6 +21,11 @@ final class LauncherModel {
     @ObservationIgnored private var updateTask: Task<Void, Never>?
     private(set) var installing = Set<String>()
     private(set) var refreshing = false
+    private(set) var hasCheckedUpdates = false
+    private(set) var installFailures: [String: String] = [:]
+    private(set) var completedUpdates: [String: String] = [:]
+    private(set) var launcherInstallFailure: String?
+    var section: LibrarySection = .catalog
     private(set) var launcherRelease: Release?
     private(set) var launcherCheckMessage: String?
     private(set) var updatingLauncher = false
@@ -51,7 +56,8 @@ final class LauncherModel {
         }
         let arguments = CommandLine.arguments
         if let index = arguments.firstIndex(of: LauncherUpdate.errorArgument), arguments.indices.contains(index + 1) {
-            error = arguments[index + 1]
+            launcherInstallFailure = arguments[index + 1]
+            section = .updates
         }
         scan()
         configureAutomaticUpdates(defaults.object(forKey: "automaticUpdates") as? Bool ?? true)
@@ -151,6 +157,8 @@ final class LauncherModel {
         releases[product.id] = nil
         releaseMessages[product.id] = nil
         manualProductDownloads[product.id] = nil
+        installFailures[product.id] = nil
+        completedUpdates[product.id] = nil
         save()
         scan()
     }
@@ -164,7 +172,18 @@ final class LauncherModel {
         releases[product.id] = nil
         releaseMessages[product.id] = nil
         manualProductDownloads[product.id] = nil
+        installFailures[product.id] = nil
+        completedUpdates[product.id] = nil
         save()
+    }
+
+    func openUpdates() {
+        section = .updates
+    }
+
+    func checkForUpdates() async {
+        openUpdates()
+        await refresh()
     }
 
     func refresh() async {
@@ -178,6 +197,8 @@ final class LauncherModel {
             if Task.isCancelled { return }
             await fetchRelease(for: id, from: repo)
         }
+        guard !Task.isCancelled else { return }
+        hasCheckedUpdates = true
         if defaults.bool(forKey: "notifyUpdates") { await notify() }
     }
 
@@ -197,6 +218,7 @@ final class LauncherModel {
         guard !updatingLauncher, installing.isEmpty, let current = LauncherUpdate.installed,
               let release = availableLauncherUpdate,
               let asset = ReleaseService.usableAsset(release, from: LauncherUpdate.repository) else { return }
+        launcherInstallFailure = nil
         updatingLauncher = true
         defer { updatingLauncher = false }
         do {
@@ -207,7 +229,6 @@ final class LauncherModel {
                     let url = try ReleaseService.saveDiskImage(prepared, named: asset.name)
                     prepared.discard()
                     manualLauncherDownload = (release.version, url)
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
                 } else {
                     try LauncherUpdate.restart(with: prepared, replacing: current, version: release.version)
                 }
@@ -216,7 +237,7 @@ final class LauncherModel {
                 throw error
             }
         } catch {
-            self.error = error.localizedDescription
+            launcherInstallFailure = error.localizedDescription
         }
     }
 
@@ -254,6 +275,9 @@ final class LauncherModel {
               let release = releases[product.id],
               installed[product.id] == nil || hasUpdate(product),
               let asset = ReleaseService.usableAsset(release, from: repo) else { return }
+        let isUpdate = installed[product.id] != nil
+        installFailures[product.id] = nil
+        completedUpdates[product.id] = nil
         installing.insert(product.id)
         defer { installing.remove(product.id) }
         do {
@@ -264,14 +288,14 @@ final class LauncherModel {
             case .installed(let url):
                 preferences.paths[product.id] = url.path
                 manualProductDownloads[product.id] = nil
+                if isUpdate { completedUpdates[product.id] = release.version }
                 save()
                 scan()
             case .manualDownload(let url):
                 manualProductDownloads[product.id] = (release.version, url)
-                NSWorkspace.shared.activateFileViewerSelecting([url])
             }
         } catch {
-            self.error = error.localizedDescription
+            installFailures[product.id] = error.localizedDescription
         }
     }
 

@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-private enum LibrarySection: String, CaseIterable, Identifiable {
-    case all = "Alle Apps"
+enum LibrarySection: String, CaseIterable, Identifiable {
+    case catalog = "Katalog"
     case installed = "Installiert"
     case updates = "Updates"
 
@@ -10,7 +10,7 @@ private enum LibrarySection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .all: "square.grid.2x2"
+        case .catalog: "square.grid.2x2"
         case .installed: "checkmark.circle"
         case .updates: "arrow.down.circle"
         }
@@ -19,50 +19,76 @@ private enum LibrarySection: String, CaseIterable, Identifiable {
 
 struct LibraryView: View {
     @Bindable var model: LauncherModel
-    @ViewState private var selection: LibrarySection = .all
+    @Binding var listLayout: Bool
     @ViewState private var search = ""
-    @ViewState private var details: Product?
-    @AppStorage("listLayout") private var listLayout = false
+    @ViewState private var inspectedID: Product.ID?
     @Environment(\.scenePhase) private var scenePhase
+
+    private var selection: Binding<LibrarySection?> {
+        Binding(get: { model.section }, set: { if let section = $0 { model.section = section } })
+    }
+
+    private var inspectedProduct: Product? {
+        model.products.first { $0.id == inspectedID }
+    }
+
+    private var inspectorPresented: Binding<Bool> {
+        Binding(get: { inspectedProduct != nil }, set: { if !$0 { inspectedID = nil } })
+    }
 
     private var visibleProducts: [Product] {
         model.products.filter { product in
-            let matches = search.isEmpty || product.name.localizedStandardContains(search)
-                || product.description.localizedStandardContains(search)
-            guard matches else { return false }
-            switch selection {
-            case .all: return true
-            case .installed: return model.installed[product.id] != nil
-            case .updates: return model.hasUpdate(product)
-            }
+            (model.section != .installed || model.installed[product.id] != nil)
+                && matchesSearch(product)
         }
     }
 
     var body: some View {
         NavigationSplitView {
             sidebar
-                .navigationSplitViewColumnWidth(min: 170, ideal: 190)
+                .navigationSplitViewColumnWidth(min: 155, ideal: 175)
         } detail: {
-            library
-        }
-        .searchable(text: $search, placement: .toolbar, prompt: "Apps suchen")
-        .toolbar {
-            ToolbarItemGroup {
-                Picker("Ansicht", selection: $listLayout) {
-                    Image(systemName: "square.grid.2x2").accessibilityLabel("Raster").tag(false)
-                    Image(systemName: "list.bullet").accessibilityLabel("Liste").tag(true)
+            Group {
+                if model.section == .updates {
+                    UpdatesView(model: model, search: search, clearSearch: { search = "" }, showDetails: inspect)
+                } else {
+                    catalog
                 }
-                .pickerStyle(.segmented)
-                .help("Zwischen Raster und Liste wechseln")
-                Button("Nach Updates suchen", systemImage: "arrow.clockwise") {
-                    Task { await model.refresh() }
-                }
-                .disabled(model.refreshing)
-                Button("App hinzufügen", systemImage: "plus") { model.chooseApp() }
             }
-        }
-        .sheet(item: $details) { product in
-            ProductDetails(model: model, product: product)
+            .navigationTitle(model.section.rawValue)
+            .searchable(text: $search, placement: .toolbar, prompt: model.section == .updates ? "Updates suchen" : "Apps suchen")
+            .toolbar {
+                if model.section != .updates {
+                    ToolbarItem(placement: .primaryAction) {
+                        Picker("Ansicht", selection: $listLayout) {
+                            Label("Raster", systemImage: "square.grid.2x2").tag(false)
+                            Label("Liste", systemImage: "list.bullet").tag(true)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .help("Zwischen Raster und Liste wechseln")
+                    }
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Nach Updates suchen", systemImage: "arrow.clockwise") {
+                        Task { await model.checkForUpdates() }
+                    }
+                    .help("Nach Updates suchen (⌘R)")
+                    .disabled(model.refreshing)
+
+                    if model.section != .updates {
+                        Button("App hinzufügen", systemImage: "plus") { model.chooseApp() }
+                            .help("App hinzufügen (⌘O)")
+                    }
+                }
+            }
+            .inspector(isPresented: inspectorPresented) {
+                if let product = inspectedProduct {
+                    ProductDetails(model: model, product: product, close: { inspectedID = nil })
+                        .id(product.id)
+                        .inspectorColumnWidth(min: 255, ideal: 285, max: 360)
+                }
+            }
         }
         .alert("BlueBird Launcher", isPresented: Binding(
             get: { model.error != nil },
@@ -72,113 +98,73 @@ struct LibraryView: View {
         } message: {
             Text(model.error ?? "")
         }
+        .onChange(of: model.section) { search = ""; inspectedID = nil }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.scan() }
         }
-
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                if let url = Bundle.main.url(forResource: "BlueBirdLauncher", withExtension: "icns"),
-                   let icon = NSImage(contentsOf: url) {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .frame(width: 34, height: 34)
-                        .accessibilityHidden(true)
-                }
-                Text("BlueBird").font(.title2.weight(.semibold))
+        List(selection: selection) {
+            ForEach(LibrarySection.allCases) { section in
+                Label(section.rawValue, systemImage: section.symbol)
+                    .badge(section == .updates ? updateCount : 0)
+                    .tag(section)
             }
-            .padding(.horizontal, 16)
-
-            List {
-                ForEach(LibrarySection.allCases) { section in
-                    Button {
-                        selection = section
-                    } label: {
-                        HStack(spacing: 10) {
-                            Label(section.rawValue, systemImage: section.symbol)
-                            Spacer()
-                            let count = section == .updates ? updateCount : 0
-                            if count > 0 { Text(count.formatted()).monospacedDigit() }
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(selection == section ? Color.accentColor.opacity(0.15) : .clear, in: .rect(cornerRadius: 8))
-                        .contentShape(Rectangle())
-                        .foregroundStyle(.primary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selection == section ? .isSelected : [])
-                }
-            }
-            .listStyle(.sidebar)
-
-            VStack(alignment: .leading, spacing: 7) {
-                SettingsLink { Label("Einstellungen", systemImage: "gearshape") }
-                    .buttonStyle(.plain)
-                Text("Version \(model.launcherVersion)")
-                    .font(.caption.monospacedDigit())
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 20)
         }
-        .padding(.vertical, 18)
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, alignment: .leading) {
+            SettingsLink { Label("Einstellungen", systemImage: "gearshape") }
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 10)
+        }
     }
 
-    private var library: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(selection.rawValue)
-                    .font(.largeTitle.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                if model.refreshing {
-                    ProgressView().controlSize(.small).accessibilityLabel("Suche nach Updates")
-                } else {
-                    Text(visibleProducts.count == 1 ? "1 App" : "\(visibleProducts.count) Apps")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 22)
-
-            if model.availableLauncherUpdate != nil || (selection == .updates && search.isEmpty) {
-                launcherUpdateStatus
-                    .padding(.horizontal, 28)
-                    .padding(.bottom, 18)
-            }
-
+    private var catalog: some View {
+        Group {
             if visibleProducts.isEmpty {
-                ContentUnavailableView(
-                    search.isEmpty ? selection.rawValue : "Keine Treffer",
-                    systemImage: search.isEmpty ? selection.symbol : "magnifyingglass",
-                    description: Text(emptyDescription)
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ContentUnavailableView {
+                    Label(search.isEmpty ? "Keine Apps installiert" : "Keine Apps gefunden",
+                          systemImage: search.isEmpty ? "square.grid.2x2" : "magnifyingglass")
+                } description: {
+                    Text(search.isEmpty ? "Füge eine vorhandene App hinzu." : "Versuche einen anderen Suchbegriff.")
+                } actions: {
+                    if search.isEmpty {
+                        Button("App hinzufügen …") { model.chooseApp() }
+                    } else {
+                        Button("Suche zurücksetzen") { search = "" }
+                    }
+                }
             } else {
-                GeometryReader { geometry in
-                    ScrollView {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if model.section == .catalog {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("Alle Apps").font(.title.weight(.semibold))
+                                    .accessibilityAddTraits(.isHeader)
+                                Spacer()
+                                Text(visibleProducts.count == 1 ? "1 App" : "\(visibleProducts.count) Apps")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         if listLayout {
-                            LazyVStack(spacing: 10) {
-                                ForEach(visibleProducts) { product in row(product) }
+                            LazyVStack(spacing: 0) {
+                                ForEach(visibleProducts) { product in
+                                    listRow(product)
+                                    if product.id != visibleProducts.last?.id { Divider() }
+                                }
                             }
+                            .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
                         } else {
-                            let available = max(0, geometry.size.width - 56)
-                            let count = max(1, min(4, visibleProducts.count, Int((available + 16) / 252)))
-                            let column = GridItem(.flexible(), spacing: 16)
-                            LazyVGrid(columns: Array(repeating: column, count: count), spacing: 16) {
-                                ForEach(visibleProducts) { product in card(product) }
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 183, maximum: 310), spacing: 14)], spacing: 14) {
+                                ForEach(visibleProducts) { card($0) }
                             }
-                            .frame(maxWidth: CGFloat(count) * 340 + CGFloat(count - 1) * 16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .contentMargins(.horizontal, 28, for: .scrollContent)
-                    .contentMargins(.bottom, 28, for: .scrollContent)
+                    .frame(maxWidth: 1050, alignment: .leading)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -186,154 +172,101 @@ struct LibraryView: View {
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    private var emptyDescription: String {
-        if !search.isEmpty { return "Versuche einen anderen Suchbegriff." }
-        if selection == .updates { return "Für die Apps im Katalog sind keine Updates bekannt." }
-        return "Füge eine installierte App über die Symbolleiste hinzu."
-    }
-
     private var updateCount: Int {
         model.products.filter(model.hasUpdate).count + (model.availableLauncherUpdate == nil ? 0 : 1)
     }
 
-    private var launcherUpdateStatus: some View {
-        let download = model.manualLauncherDownload.flatMap { saved in
-            saved.version == model.availableLauncherUpdate?.version
-                && FileManager.default.fileExists(atPath: saved.url.path) ? saved.url : nil
-        }
-        return HStack(spacing: 14) {
-            Image(systemName: model.availableLauncherUpdate == nil ? "arrow.down.circle" : "arrow.down.circle.fill")
-                .font(.title2)
-                .foregroundStyle(Color.accentColor)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.availableLauncherUpdate.map { "BlueBird Launcher \($0.version) verfügbar" } ?? "BlueBird Launcher")
-                    .font(.headline)
-                if model.updatingLauncher {
-                    Text("Update wird geladen und geprüft …")
-                } else if download != nil {
-                    Text("Das geprüfte DMG liegt in „Downloads“. Diese Version wird manuell installiert.")
-                } else if let message = model.launcherCheckMessage {
-                    Text(message)
-                } else if model.availableLauncherUpdate != nil {
-                    Text("Installierte Version \(model.launcherVersion)")
-                } else {
-                    Text(model.launcherRelease == nil ? "Installierte Version \(model.launcherVersion)" : "Version \(model.launcherVersion) ist aktuell.")
-                }
-            }
-            .foregroundStyle(.primary)
-            Spacer(minLength: 4)
-            if model.updatingLauncher {
-                ProgressView().controlSize(.small)
-                    .accessibilityLabel("Launcher-Update wird vorbereitet")
-            } else if let download {
-                Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([download]) }
-                    .buttonStyle(.borderedProminent)
-            } else if model.availableLauncherUpdate != nil {
-                if model.canUpdateLauncherHere {
-                    Button("Update laden") { Task { await model.updateLauncher() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!model.installing.isEmpty)
-                        .help("Prüft den Download und startet den Launcher bei direkter Installation neu.")
-                }
-                Link("GitHub", destination: LauncherUpdate.repository.releasePage)
-                    .help("Download und Versionshinweise auf GitHub")
-            }
-        }
-        .font(.callout)
-        .padding(14)
-        .background(Color.accentColor.opacity(0.10), in: .rect(cornerRadius: 12))
+    private func matchesSearch(_ product: Product) -> Bool {
+        search.isEmpty || product.name.localizedStandardContains(search)
+            || product.description.localizedStandardContains(search)
     }
+
+    private func inspect(_ product: Product) { inspectedID = product.id }
 
     private func card(_ product: Product) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.accentColor.opacity(0.08))
-                ProductIcon(product: product, installed: model.installed[product.id], size: 108)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                detailsButton(product)
-                    .padding(8)
-            }
-            .frame(height: 132)
-            .padding(10)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(product.name)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
-                    .help(product.name)
-                Text(product.description)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3, reservesSpace: true)
-                    .help(product.description)
+            ProductIcon(product: product, installed: model.installed[product.id], size: 96)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .overlay(alignment: .topTrailing) { detailsButton(product).padding(5) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(product.name).font(.title3.weight(.semibold))
+                    .lineLimit(1).help(product.name)
+                Text(product.description).foregroundStyle(.secondary)
+                    .lineLimit(3, reservesSpace: true).help(product.description)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 16)
-
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
             Divider()
-                .padding(.top, 12)
-
-            HStack(spacing: 6) {
-                status(product)
-                Spacer(minLength: 2)
-                ProductAction(model: model, product: product) { details = product }
+            HStack(spacing: 8) {
+                installationLabel(product)
+                Spacer(minLength: 0)
+                catalogAction(product)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
-        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary)
-        }
+        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary) }
+        .contextMenu { appCommands(product) }
     }
 
-    private func row(_ product: Product) -> some View {
-        HStack(spacing: 14) {
-            ProductIcon(product: product, installed: model.installed[product.id], size: 62)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(product.name).font(.headline).lineLimit(1)
-                Text(product.description).font(.callout).foregroundStyle(.secondary)
-                    .lineLimit(2).help(product.description)
-                status(product)
+    private func listRow(_ product: Product) -> some View {
+        HStack(spacing: 12) {
+            ProductIcon(product: product, installed: model.installed[product.id], size: 54)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(product.name).font(.headline)
+                Text(product.description).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                installationLabel(product)
             }
-            Spacer(minLength: 8)
-            ProductAction(model: model, product: product) { details = product }
+            Spacer(minLength: 4)
+            catalogAction(product)
             detailsButton(product)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary)
+        .padding(10)
+        .contextMenu { appCommands(product) }
+    }
+
+    @ViewBuilder
+    private func catalogAction(_ product: Product) -> some View {
+        if model.installed[product.id] != nil {
+            Button("Öffnen") { model.open(product) }
+                .accessibilityLabel("\(product.name) öffnen")
+                .disabled(model.installing.contains(product.id))
+        } else {
+            Button(model.canInstall(product) ? "Installieren …" : "Einrichten …") { inspect(product) }
         }
     }
 
     private func detailsButton(_ product: Product) -> some View {
-        Button {
-            details = product
-        } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.title3)
+        Button { inspect(product) } label: {
+            Image(systemName: "info.circle")
+                .frame(width: 28, height: 28)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("Details zu \(product.name)")
-        .help("Details und Release-Quelle")
+        .help("App-Details anzeigen")
     }
 
-    private func status(_ product: Product) -> some View {
-        let local = model.installed[product.id]
-        let label: String
-        if model.hasUpdate(product), let local, let release = model.releases[product.id] {
-            label = "\(local.versionLabel) → \(release.version)"
-        } else {
-            label = local.map { "Version \($0.versionLabel)" } ?? "Nicht installiert"
+    private func installationLabel(_ product: Product) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(model.installed[product.id].map { "Version \($0.versionLabel)" } ?? "Nicht installiert")
+            Text(model.installed[product.id]?.versionLabel ?? "Fehlt")
         }
-        return Text(label)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
+        .font(.callout.monospacedDigit())
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func appCommands(_ product: Product) -> some View {
+        if let app = model.installed[product.id] {
+            Button("Öffnen") { model.open(product) }
+                .disabled(model.installing.contains(product.id))
+            Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
+        }
+        Button("Details anzeigen") { inspect(product) }
     }
 }
 
@@ -345,7 +278,7 @@ struct ProductIcon: View {
     private var image: NSImage? {
         let filename: String?
         switch product.id {
-        case "local.bluebird.folder": filename = "Folder"
+        case Product.folderID: filename = "Folder"
         case Product.syncID: filename = "Sync"
         case Product.warbleID: filename = "Warble"
         default: filename = nil
@@ -360,51 +293,16 @@ struct ProductIcon: View {
     var body: some View {
         Group {
             if let image {
-                Image(nsImage: image)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
             } else {
                 Image(systemName: product.symbol)
                     .font(.system(size: size * 0.44, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.accentColor.opacity(0.13), in: .rect(cornerRadius: size * 0.25))
+                    .background(.quaternary, in: .rect(cornerRadius: size * 0.25))
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-    }
-}
-
-struct ProductAction: View {
-    let model: LauncherModel
-    let product: Product
-    let showDetails: () -> Void
-
-    var body: some View {
-        if model.installing.contains(product.id) {
-            ProgressView().controlSize(.small).accessibilityLabel("Installation läuft")
-        } else if let download = model.manualDownload(for: product) {
-            Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([download]) }
-                .buttonStyle(.bordered)
-                .help("Das geprüfte DMG liegt in „Downloads“ und wird manuell installiert.")
-        } else if model.hasUpdate(product), model.canInstall(product) {
-            Button("Aktualisieren") { Task { await model.performInstall(product) } }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.updatingLauncher)
-        } else if model.hasUpdate(product), let repo = model.repository(for: product) {
-            Link("GitHub-Release", destination: repo.releasePage)
-        } else if model.installed[product.id] != nil {
-            Button("Öffnen") { model.open(product) }
-                .buttonStyle(.bordered)
-        } else if model.canInstall(product) {
-            Button("Installieren") { Task { await model.performInstall(product) } }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.updatingLauncher)
-        } else {
-            Button("Einrichten", action: showDetails)
-                .buttonStyle(.bordered)
-        }
     }
 }

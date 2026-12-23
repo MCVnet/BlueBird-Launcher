@@ -3,7 +3,7 @@ import SwiftUI
 struct ProductDetails: View {
     let model: LauncherModel
     let product: Product
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
     @ViewState private var repository = ""
     @ViewState private var description = ""
     @ViewState private var validation: String?
@@ -12,90 +12,61 @@ struct ProductDetails: View {
     private var isCustom: Bool { !Product.builtIn.contains { $0.id == product.id } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 14) {
-                ProductIcon(product: product, installed: model.installed[product.id], size: 52)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(product.name).font(.title2.weight(.semibold))
-                    if !isCustom { Text(product.description).foregroundStyle(.secondary) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 15) {
+                HStack {
+                    Text("App-Details").font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Details schließen", systemImage: "xmark", action: close)
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .keyboardShortcut(.cancelAction)
+                        .help("Details schließen (Esc)")
                 }
-            }
+                ProductIcon(product: product, installed: model.installed[product.id], size: 68)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(product.name).font(.title2.weight(.semibold))
+                    Text(product.description).foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    LabeledContent("Installiert", value: model.installed[product.id]?.versionLabel ?? "Nein")
+                    LabeledContent("Verfügbar", value: model.releases[product.id]?.version ?? "—")
+                }
+                .font(.callout.monospacedDigit())
 
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                GridRow {
-                    Text("Installiert").foregroundStyle(.secondary)
-                    if let installed = model.installed[product.id] {
-                        Text(installed.versionLabel)
-                        Button("Im Finder zeigen") {
-                            NSWorkspace.shared.activateFileViewerSelecting([installed.url])
-                        }.buttonStyle(.link)
-                    } else {
-                        Text("—")
+                appActions
+                Divider()
+
+                if isCustom {
+                    DisclosureGroup("Kurzbeschreibung") {
+                        TextField("Kurzbeschreibung", text: $description, axis: .vertical)
+                            .lineLimit(2...4)
+                            .textFieldStyle(.roundedBorder)
+                        Button("Beschreibung speichern") { model.setDescription(description, for: product) }
+                            .disabled(description == product.description)
                     }
                 }
-                GridRow {
-                    Text("Verfügbar").foregroundStyle(.secondary)
-                    Text(model.releases[product.id]?.version ?? "—")
-                    if let repo = model.repository(for: product) { Link("GitHub-Releases", destination: repo.releasePage) }
+                DisclosureGroup("Update-Quelle") {
+                    sourceEditor
                 }
-            }
 
-            Button("Vorhandene App auswählen …") { model.chooseApp(for: product) }
-                .disabled(model.installing.contains(product.id))
-
-            Divider()
-
-            if isCustom {
-                TextField("Kurzbeschreibung", text: $description, axis: .vertical)
-                    .lineLimit(2...3)
-                    .accessibilityLabel("Kurzbeschreibung")
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("GitHub-Release-Quelle").font(.headline)
-                HStack {
-                    TextField("Konto/Repository", text: $repository)
-                        .accessibilityLabel("GitHub-Repository")
-                        .onSubmit(saveRepository)
-                    Button("Speichern", action: saveRepository)
+                DisclosureGroup("Installation") {
+                    if let installed = model.installed[product.id] {
+                        Button("App im Finder zeigen") {
+                            NSWorkspace.shared.activateFileViewerSelecting([installed.url])
+                        }
+                    }
+                    Button("Vorhandene App auswählen …") { model.chooseApp(for: product) }
                         .disabled(model.installing.contains(product.id))
-                }
-                if model.manualDownload(for: product) != nil {
-                    Text("Das geprüfte DMG liegt in „Downloads“. Diese Version wird manuell installiert.")
-                        .foregroundStyle(.secondary)
-                } else if let validation {
-                    Text(validation).foregroundStyle(.red)
-                } else if let message = model.releaseMessages[product.id] {
-                    Text(message).foregroundStyle(.secondary)
-                } else if model.releases[product.id] != nil, !model.canInstall(product) {
-                    Text("Für die Installation ist ein passendes DMG mit SHA-256-Prüfsumme erforderlich.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Öffentliches GitHub-Repository für Installation und Updates.")
-                        .foregroundStyle(.secondary)
+                    if isCustom {
+                        Button("Aus Katalog entfernen …", role: .destructive) { confirmingRemoval = true }
+                            .disabled(model.installing.contains(product.id))
+                    }
                 }
             }
-            .font(.callout)
-
-            Divider()
-            HStack {
-                if isCustom {
-                    Button("Aus Katalog entfernen", role: .destructive) { confirmingRemoval = true }
-                        .disabled(model.installing.contains(product.id))
-                }
-                Spacer()
-                if model.installed[product.id] != nil || model.canInstall(product) {
-                    ProductAction(model: model, product: product) {}
-                }
-                Button("Fertig") {
-                    if isCustom { model.setDescription(description, for: product) }
-                    dismiss()
-                }
-                    .keyboardShortcut(.defaultAction)
-            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(24)
-        .frame(width: 500)
         .onAppear {
             repository = model.repository(for: product)?.description ?? ""
             description = product.description
@@ -103,17 +74,62 @@ struct ProductDetails: View {
         .confirmationDialog("App aus dem Katalog entfernen?", isPresented: $confirmingRemoval) {
             Button("Entfernen", role: .destructive) {
                 model.forget(product)
-                dismiss()
+                close()
             }
         }
-        .alert("BlueBird Launcher", isPresented: Binding(
-            get: { model.error != nil },
-            set: { if !$0 { model.error = nil } }
-        )) {
-            Button("OK") { model.error = nil }
-        } message: {
-            Text(model.error ?? "")
+    }
+
+    @ViewBuilder private var appActions: some View {
+        if model.hasUpdate(product) {
+            if let url = model.manualDownload(for: product) {
+                Button("Update im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            } else {
+                Button("Update anzeigen") {
+                    model.openUpdates()
+                    close()
+                }
+                .buttonStyle(.borderedProminent)
+            }
         }
+        if model.installing.contains(product.id) {
+            ProgressView("Wird geladen und geprüft …").controlSize(.small)
+        } else if model.installed[product.id] != nil {
+            Button("Öffnen") { model.open(product) }
+        } else if let url = model.manualDownload(for: product) {
+            Button("DMG im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        } else if model.canInstall(product) {
+            Button(model.installFailures[product.id] == nil ? "Installation laden" : "Erneut versuchen") {
+                Task { await model.performInstall(product) }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(model.updatingLauncher)
+        } else {
+            Button("Vorhandene App auswählen …") { model.chooseApp(for: product) }
+        }
+        if let message = model.installFailures[product.id] {
+            Label(message, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private var sourceEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("Konto/Repository", text: $repository)
+                .accessibilityLabel("GitHub-Repository")
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(saveRepository)
+            Button("Quelle speichern", action: saveRepository)
+                .disabled(model.installing.contains(product.id))
+            if let repo = model.repository(for: product) {
+                Link("GitHub-Releases", destination: repo.releasePage)
+            }
+            if let validation {
+                Label(validation, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+            } else if let message = model.releaseMessages[product.id] {
+                Text(message).foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .padding(.top, 6)
     }
 
     private func saveRepository() {
