@@ -24,7 +24,7 @@ swift build "${options[@]}" -c "$configuration" ${architectures[@]+"${architectu
 binary="$(swift build "${options[@]}" -c "$configuration" ${architectures[@]+"${architectures[@]}"} --show-bin-path)/BlueBirdLauncher"
 install -m 755 "$binary" "$app/Contents/MacOS/BlueBirdLauncher"
 install -m 644 Resources/Info.plist "$app/Contents/Info.plist"
-install -m 644 Resources/BlueBirdLauncher.icns "$app/Contents/Resources/"
+install -m 644 Resources/BlueBirdLauncher.icns "$app/Contents/Resources/BlueBirdLauncherIcon.icns"
 install -m 644 Resources/MenuIcon.png "$app/Contents/Resources/"
 ditto Resources/AppIcons "$app/Contents/Resources/AppIcons"
 codesign --force --sign "${BLUEBIRD_SIGN_IDENTITY:--}" "$app"
