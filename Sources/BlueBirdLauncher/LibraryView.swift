@@ -189,21 +189,8 @@ struct LibraryView: View {
                 }
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if model.section != .updates {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(model.section == .catalog ? "Alle Apps" : "Installiert").font(.title2.weight(.semibold))
-                                    .accessibilityAddTraits(.isHeader)
-                                Spacer()
-                                Text(visibleProducts.count == 1 ? "1 App" : "\(visibleProducts.count) Apps")
-                                    .foregroundStyle(.secondary)
-                                Menu {
-                                    Toggle("Nach Namen sortieren", isOn: $sortByName)
-                                    Toggle("Ausgeblendete Apps anzeigen", isOn: $model.showHiddenApps)
-                                } label: { Label("Katalogoptionen", systemImage: "line.3.horizontal.decrease") }
-                                .labelStyle(.iconOnly)
-                            }
-                        }
+                    VStack(alignment: .leading, spacing: 24) {
+                        catalogHeader
                         if listLayout {
                             LazyVStack(spacing: 0) {
                                 ForEach(visibleProducts) { product in
@@ -213,7 +200,7 @@ struct LibraryView: View {
                             }
                             .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
                         } else {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 440), spacing: 14)], spacing: 14) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 288, maximum: 420), spacing: 16)], spacing: 16) {
                                 ForEach(visibleProducts) { card($0) }
                             }
                         }
@@ -222,8 +209,8 @@ struct LibraryView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .frame(maxWidth: 1050, alignment: .leading)
-                    .padding(20)
+                    .frame(maxWidth: 1360, alignment: .leading)
+                    .padding(24)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -236,50 +223,121 @@ struct LibraryView: View {
         model.products.filter(model.hasUpdate).count + (model.availableLauncherUpdate == nil ? 0 : 1)
     }
 
+    private var catalogHeader: some View {
+        HStack(alignment: .bottom, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(model.section == .catalog ? "BlueBird Suite" : "Installierte Apps")
+                    .font(.system(.largeTitle, design: .default, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(visibleProducts.count == 1 ? "1 App" : "\(visibleProducts.count) Apps")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Toggle("Nach Namen sortieren", isOn: $sortByName)
+                Toggle("Ausgeblendete Apps anzeigen", isOn: $model.showHiddenApps)
+            } label: {
+                Label("Katalogoptionen", systemImage: "line.3.horizontal.decrease")
+                    .labelStyle(.iconOnly)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+        }
+    }
+
     private func matchesSearch(_ product: Product) -> Bool {
         search.isEmpty || product.name.localizedStandardContains(search)
             || product.description.localizedStandardContains(search)
+            || (product.category?.localizedStandardContains(search) ?? false)
+            || product.features.contains {
+                $0.title.localizedStandardContains(search) || $0.detail.localizedStandardContains(search)
+            }
     }
 
     private func inspect(_ product: Product) { inspectedID = product.id }
 
     private func card(_ product: Product) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                ProductIcon(product: product, installed: model.installed[product.id], size: 68)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    ProductIcon(product: product, installed: model.installed[product.id], size: 80)
+                        .padding(.leading, -7)
+                    Spacer()
+                    if model.isPinned(product) {
+                        Image(systemName: "pin.fill").foregroundStyle(.secondary)
+                            .accessibilityLabel("Angeheftet")
+                    }
+                    Menu {
+                        appCommands(product)
+                    } label: {
+                        Label("Aktionen für \(product.name)", systemImage: "ellipsis.circle")
+                            .labelStyle(.iconOnly)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
                 VStack(alignment: .leading, spacing: 4) {
-                    Button(product.name) { inspect(product) }
-                        .buttonStyle(.plain)
-                        .font(.headline)
-                    Text(product.description).font(.callout).foregroundStyle(.secondary)
-                        .lineLimit(2, reservesSpace: true).help(product.description)
-                    versionSummary(product).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    if let category = product.category {
+                        Text(category).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    }
+                    Text(product.name)
+                        .font(.title2.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(product.description)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(2, reservesSpace: true)
+                        .help(product.description)
                 }
-                Spacer(minLength: 0)
-                Menu {
-                    appCommands(product)
-                } label: { Label("Aktionen für \(product.name)", systemImage: "ellipsis") }
-                .menuStyle(.borderlessButton)
-                .labelStyle(.iconOnly)
-                .fixedSize()
             }
-            HStack(spacing: 8) {
-                if model.isPinned(product) {
-                    Image(systemName: "pin.fill").foregroundStyle(.secondary)
-                        .accessibilityLabel("Angeheftet")
-                }
-                if let release = model.releases[product.id], let repo = model.repository(for: product),
-                   let bytes = ReleaseService.usableAsset(release, from: repo)?.size {
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                catalogAction(product)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .topLeading) {
+                LinearGradient(colors: [product.cardTint.opacity(0.20), product.cardTint.opacity(0.04), .clear],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
             }
+
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(product.features.prefix(3)) { feature in
+                    Label {
+                        Text(feature.title).font(.callout.weight(.medium))
+                    } icon: {
+                        Image(systemName: feature.symbol)
+                            .font(.callout)
+                            .frame(width: 19)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 65, alignment: .topLeading)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
+            .accessibilityElement(children: .contain)
+
+            Divider()
+            VStack(alignment: .leading, spacing: 10) {
+                versionSummary(product)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Button("Details") { inspect(product) }
+                        .accessibilityLabel("Details zu \(product.name)")
+                    Spacer(minLength: 0)
+                    catalogAction(product)
+                }
+                .controlSize(.regular)
+            }
+            .padding(14)
         }
-        .padding(12)
-        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary) }
+        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 18))
+        .clipShape(.rect(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(inspectedID == product.id ? Color.accentColor : Color.primary.opacity(0.10))
+                .allowsHitTesting(false)
+        }
         .contextMenu { appCommands(product) }
     }
 
@@ -296,6 +354,11 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(product.name).font(.headline)
                 Text(product.description).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !product.features.isEmpty {
+                    Text(product.features.prefix(3).map(\.title).joined(separator: "  ·  "))
+                        .font(.callout.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 installationLabel(product)
             }
             Spacer(minLength: 4)
@@ -324,6 +387,7 @@ struct LibraryView: View {
                 inspect(product)
                 Task { await model.performInstall(product) }
             }
+            .buttonStyle(.borderedProminent)
             .accessibilityLabel("\(product.name) installieren")
             .disabled(model.updatingLauncher)
         } else {

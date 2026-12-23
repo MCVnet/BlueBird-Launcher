@@ -32,7 +32,7 @@ struct ProductDetails: View {
                         .keyboardShortcut(.cancelAction)
                         .help("Details schließen (Esc)")
                 }
-                ProductIcon(product: product, installed: model.installed[product.id], size: 68)
+                ProductIcon(product: product, installed: model.installed[product.id], size: 78)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(product.name).font(.title2.weight(.semibold))
                     Text(product.description).foregroundStyle(.secondary)
@@ -44,7 +44,9 @@ struct ProductDetails: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 switch tab {
-                case .overview: overview
+                case .overview:
+                    if !product.features.isEmpty { featureList }
+                    overview
                 case .notes:
                     if let release = model.releases[product.id] { ReleaseNotes(release: release) }
                     else { Text("Keine Versionshinweise verfügbar.").foregroundStyle(.secondary) }
@@ -83,25 +85,30 @@ struct ProductDetails: View {
                 Link("Alle Versionen", destination: repo.releasePage)
                 Link("Support", destination: repo.page.appending(path: "issues"))
             }
-            if let features = featureSummary {
-                Divider()
-                Text("Funktionen").font(.headline)
-                Text(features).foregroundStyle(.secondary)
-            }
         }
         .font(.callout)
     }
 
-    private var featureSummary: String? {
-        switch product.id {
-        case Product.folderID:
-            "Zwei Dateiansichten, Netzwerkverbindungen, Stapelumbenennung und Favoriten."
-        case Product.syncID:
-            "Ordnerpaare, geplante Synchronisierung, Vorschau und Verlauf."
-        case Product.warbleID:
-            "Globale Diktat-Kurzbefehle, Besprechungsaufnahmen und lokale Transkription."
-        default: nil
+    private var featureList: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Funktionen").font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(product.features) { feature in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: feature.symbol)
+                        .frame(width: 20)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(feature.title).font(.callout.weight(.semibold))
+                        Text(feature.detail).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
     }
 
     private var management: some View {

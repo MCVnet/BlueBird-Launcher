@@ -1,31 +1,50 @@
+<img src="docs/images/logo.png" width="104" alt="BlueBird-Launcher-Logo">
+
 # BlueBird Launcher
 
-<img src="Resources/BlueBirdLauncher.png" alt="BlueBird Launcher Logo" width="64">
+Installiere, öffne und aktualisiere BlueBird Folder, Sync und Warble aus einer zentralen macOS-App.
 
-BlueBird Launcher ist die Zentrale für Bluebird Folder, BlueBird Sync, BlueBird Warble und weitere macOS-Apps. Er zeigt installierte Versionen, öffnet Apps aus dem Katalog oder der Menüleiste und kann sie über öffentliche GitHub-Releases installieren und aktualisieren.
+**macOS 14 oder neuer · Apple Silicon und Intel · Universal-DMG**
 
-## Erste Schritte
+[Aktuelle Version herunterladen](https://github.com/MCVnet/BlueBird-Launcher/releases/latest) · [Änderungsindex](CHANGELOG.md) · [Probleme melden](https://github.com/MCVnet/BlueBird-Launcher/issues)
 
-1. Öffne den Launcher. Die Ansichten **Alle Apps**, **Installiert** und **Updates** stehen als Raster und Liste zur Verfügung. Folder, Sync und Warble erscheinen mit ihrem App-Icon und einer Kurzbeschreibung. Bei selbst hinzugefügten Apps kannst du die Kurzbeschreibung in den App-Details bearbeiten.
-2. Ist Folder, Sync oder Warble an einem anderen Ort gespeichert, öffne beim entsprechenden Eintrag **Einrichten** und wähle das vorhandene App-Bundle aus. Über **+** kannst du weitere installierte macOS-Apps hinzufügen.
-3. Für [Folder](https://github.com/MCVnet/BlueBird-Folder/releases), [Sync](https://github.com/MCVnet/BlueBird-Sync/releases) und [Warble](https://github.com/MCVnet/BlueBird-Warble/releases) sind die offiziellen GitHub-Quellen hinterlegt. In den App-Details kannst du ein anderes öffentliches Repository angeben. Ein leer gespeichertes Feld deaktiviert die Quelle.
-4. Über **Nach Updates suchen** oder mit **⌘R** kannst du GitHub unmittelbar abfragen. Die Einstellungen bieten stündliche Prüfungen, Mitteilungen und die Wahl zwischen Systemdarstellung, Hell und Dunkel.
+## Wichtigste Funktionen
 
-Für die Direktinstallation benötigt das neueste stabile Release ein passendes `.dmg` mit SHA-256-Digest in der GitHub-API. Ein universelles Image kann auf beiden Architekturen installiert werden. Eindeutige architekturspezifische Images haben Vorrang. Der Launcher prüft Digest, Codesignatur, Bundle-ID und Release-Version. Direkt installierbare neue Apps landen in `~/Applications`. Updates ersetzen die gewählte Installation am bisherigen Pfad, nachdem die App beendet wurde. Wenn die direkte Installation nicht möglich ist, legt der Launcher das geprüfte DMG in **Downloads** ab und zeigt es im Finder. Unter **Updates** steht die installierte neben der verfügbaren Version.
+### Installieren und aktualisieren
 
-## App-Verwaltung und Release-Archiv
+Die offiziellen GitHub-Quellen für Folder, Sync und Warble sind voreingestellt. Der Launcher prüft passende Downloads und installiert freigegebene Pakete im Hintergrund. Unter **Updates** aktualisierst du auch den Launcher selbst.
 
-Wähle unter **Einstellungen → Installation** den Standardordner. In den App-Details lässt sich pro App ein anderer Ordner für Neuinstallationen festlegen. Installierte Apps werden an ihrem bisherigen Speicherort aktualisiert.
+### Apps und Funktionen finden
 
-Im App-Menü stehen Versionshinweise, Versionsauswahl, Anheften, Ausblenden und Startoptionen. Der Versionsdialog lädt stabile Veröffentlichungen aus dem zugehörigen GitHub-Repository.
+Die Ansichten **Katalog**, **Installiert** und **Updates** zeigen den Zustand jeder App. Öffne **Details** für Einsatzzweck, verfügbare Version, Versionshinweise und Verwaltung. Mit **⌘1** und **⌘2** wechselst du zwischen Raster und Liste.
 
-Jede veröffentlichte Version erhält einen eigenen GitHub-Tag mit signiertem DMG, SHA-256 und Versionshinweisen. Frühere Releases bleiben im jeweiligen Repository abrufbar. Die Archivprüfung kontrolliert Launcher, Folder, Sync und Warble über die GitHub-API.
+### Installationsordner wählen
 
-## Launcher selbst aktualisieren
+Unter **Einstellungen** legst du den Standardordner fest. Unter **App-Details → Verwalten** kannst du für jede App einen eigenen Ordner wählen. Ein Update ersetzt das vorhandene App-Bundle an seinem bisherigen Pfad.
 
-Ab Version 0.2.0 prüft der Launcher sein eigenes [GitHub-Repository](https://github.com/MCVnet/BlueBird-Launcher/releases) auf neuere stabile Releases. Bei einem verfügbaren Update prüft **Update laden** das passende DMG anhand der GitHub-Prüfsumme sowie der Bundle-ID, Signatur und Version. Bei einem direkt installierbaren Release tauscht er die App aus und startet sie neu. Schlägt das Öffnen fehl, wird die bisherige App wiederhergestellt. Ad hoc signierte Releases legt der Launcher als geprüftes DMG in **Downloads** ab und zeigt sie im Finder. Auf einem schreibgeschützten Installationsmedium oder bei einem Release ohne passendes DMG führt der GitHub-Link zur Release-Seite.
+### Versionen und lokale Apps verwalten
 
-Version 0.1.0 wird einmalig über das neue DMG aktualisiert. Der Ad-hoc-Release ist nicht bei Apple notarisiert. Beim Neustart gelten die üblichen macOS-Sicherheitsprüfungen.
+Über das App-Menü rufst du stabile ältere GitHub-Versionen, Versionshinweise und das Repository auf. Du kannst Apps anheften, ausblenden, Startargumente festlegen und mit **+** vorhandene macOS-Apps hinzufügen.
+
+### Deinstallation mit Vorschau
+
+Vor der Entfernung zeigt der Launcher das App-Bundle und erkannte app-spezifische Dateien. Die Auswahl wird in den Papierkorb verschoben. Bei Sync gibt es eine gesonderte Auswahl für gespeicherte Zugangsdaten. Prüfe die Vorschau, bevor du bestätigst.
+
+## Installation und erste Schritte
+
+1. Lade das aktuelle Universal-DMG aus den [GitHub Releases](https://github.com/MCVnet/BlueBird-Launcher/releases/latest).
+2. Öffne das DMG einmalig, ziehe **BlueBird Launcher** nach **Programme** und öffne die installierte App.
+3. Wähle im **Katalog** bei Folder, Sync oder Warble **Installieren**. Über **⌘R** fragst du die neuesten GitHub-Versionen ab. Die danach verfügbaren Direktupdates startest du unter **Updates**.
+
+Direktupdates benötigen ein zur Architektur passendes GitHub-DMG. Der Launcher prüft Prüfsumme, Signatur, Bundle-ID und Version vor dem Austausch. Ältere Ad-hoc-Pakete können weiterhin einen manuellen Installationsschritt erfordern.
+
+## Screenshots
+
+![Launcher-Katalog mit den wichtigsten Funktionen der Suite-Apps](docs/images/catalog.png)
+
+## BlueBird Suite
+
+[BlueBird Folder](https://github.com/MCVnet/BlueBird-Folder) · [BlueBird Sync](https://github.com/MCVnet/BlueBird-Sync) · [BlueBird Warble](https://github.com/MCVnet/BlueBird-Warble)
 
 ## Bauen
 
@@ -38,6 +57,18 @@ open "dist/BlueBird Launcher.app"
 ```
 
 Der lokale Standardbuild verwendet die Architektur des Build-Macs und eine Ad-hoc-Signatur. Mit `./build.sh --universal` erstellt Xcode einen Build für Apple Silicon und Intel. Für den Vertrieb mit Developer ID kann eine vorhandene Signaturidentität über `BLUEBIRD_SIGN_IDENTITY` gewählt werden. Das Verpackungsskript legt das DMG und dessen Prüfsumme in `dist` ab.
+
+## Release-Pakete für direkte Updates
+
+`Tools/notarize-release.sh` erstellt aus einem vorhandenen BlueBird-App-Bundle ein signiertes DMG mit Apple-Notarisierung. Das Skript arbeitet auf einer Kopie, überprüft die Bundle-ID, signiert enthaltene Hilfsprogramme und validiert die App mit Gatekeeper vor dem Verpacken. Beide Notarisierungstickets werden angeheftet, damit der Launcher auch die aus dem DMG extrahierte App prüfen kann.
+
+Auf dem Release-Mac werden eine gültige **Developer ID Application**-Identität und ein vorhandenes `notarytool`-Schlüsselbundprofil benötigt. Das Skript liest deren Namen aus `BLUEBIRD_SIGN_IDENTITY` und `BLUEBIRD_NOTARY_PROFILE`. Mit `--plan` prüft es das Eingabebundle und zeigt die geplante Datei ohne Signierung oder Upload.
+
+```bash
+./Tools/notarize-release.sh --plan "dist/BlueBird Launcher.app" BlueBird-Launcher 0.2.3 5 dist
+```
+
+Der zweite Parameter ist der Release-Name des Projekts. Die folgenden Parameter geben Version, Buildnummer und Ausgabeordner an. Die im Bundle gesetzte Version muss zum GitHub-Tag passen, damit der Launcher die Aktualisierung akzeptiert.
 
 ## Herkunft
 

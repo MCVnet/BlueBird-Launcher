@@ -36,7 +36,7 @@ struct LauncherApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .frame(minWidth: 720, minHeight: 410)
         }
-        .defaultSize(width: 930, height: 525)
+        .defaultSize(width: 1180, height: 640)
         .commands {
             SidebarCommands()
             CommandGroup(after: .sidebar) {
