@@ -8,12 +8,14 @@ struct Product: Identifiable, Codable, Equatable, Sendable {
     let symbol: String
 
     static let folderID = "local.bluebird.folder"
+    static let syncID = "net.mcvnet.bluebird.sync"
     static let warbleID = "de.mcvnet.BlueBirdWarble"
 
     static func releaseSource(for id: String, overrides: [String: String]) -> Repository? {
         if let configured = overrides[id] { return Repository(configured) }
         switch id {
         case folderID: return Repository("MCVnet/BlueBird-Folder")
+        case syncID: return Repository("MCVnet/BlueBird-Sync")
         case warbleID: return Repository("MCVnet/BlueBird-Warble")
         default: return nil
         }
@@ -27,7 +29,7 @@ struct Product: Identifiable, Codable, Equatable, Sendable {
     static let builtIn = [
         Product(id: folderID, name: "BlueBird Folder",
                 description: "Dateien, Laufwerke und Server in einem Dateimanager.", symbol: "folder.fill"),
-        Product(id: "net.mcvnet.bluebird.sync", name: "BlueBird Sync",
+        Product(id: syncID, name: "BlueBird Sync",
                 description: "Dateien zwischen Ordnern und Geräten synchronisieren.", symbol: "arrow.triangle.2.circlepath"),
         Product(id: warbleID, name: "BlueBird Warble",
                 description: "Diktate, Gespräche und Audiodateien lokal transkribieren.", symbol: "waveform")

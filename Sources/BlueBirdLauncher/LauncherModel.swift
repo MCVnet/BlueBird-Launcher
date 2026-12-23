@@ -24,6 +24,7 @@ final class LauncherModel {
     private(set) var launcherRelease: Release?
     private(set) var launcherCheckMessage: String?
     private(set) var updatingLauncher = false
+    private var manualProductDownloads: [String: (version: String, url: URL)] = [:]
     private(set) var manualLauncherDownload: (version: String, url: URL)?
     var error: String?
 
@@ -65,6 +66,14 @@ final class LauncherModel {
     func hasUpdate(_ product: Product) -> Bool {
         guard let installed = installed[product.id], let release = releases[product.id] else { return false }
         return Versions.isNewer(release.version, than: installed.version)
+    }
+
+    func manualDownload(for product: Product) -> URL? {
+        guard let download = manualProductDownloads[product.id],
+              download.version == releases[product.id]?.version,
+              installed[product.id] == nil || hasUpdate(product),
+              FileManager.default.fileExists(atPath: download.url.path) else { return nil }
+        return download.url
     }
 
     func canInstall(_ product: Product) -> Bool {
@@ -141,6 +150,7 @@ final class LauncherModel {
         installed[product.id] = nil
         releases[product.id] = nil
         releaseMessages[product.id] = nil
+        manualProductDownloads[product.id] = nil
         save()
         scan()
     }
@@ -153,6 +163,7 @@ final class LauncherModel {
         preferences.notified[product.id] = nil
         releases[product.id] = nil
         releaseMessages[product.id] = nil
+        manualProductDownloads[product.id] = nil
         save()
     }
 
@@ -184,14 +195,16 @@ final class LauncherModel {
 
     func updateLauncher() async {
         guard !updatingLauncher, installing.isEmpty, let current = LauncherUpdate.installed,
-              let release = availableLauncherUpdate else { return }
+              let release = availableLauncherUpdate,
+              let asset = ReleaseService.usableAsset(release, from: LauncherUpdate.repository) else { return }
         updatingLauncher = true
         defer { updatingLauncher = false }
         do {
             let prepared = try await LauncherUpdate.prepare(release, replacing: current)
             do {
-                if LauncherUpdate.requiresManualInstall(prepared) {
-                    let url = try LauncherUpdate.saveForManualInstall(prepared, version: release.version)
+                let manual = await Task.detached(priority: .userInitiated) { LauncherUpdate.requiresManualInstall(prepared) }.value
+                if manual {
+                    let url = try ReleaseService.saveDiskImage(prepared, named: asset.name)
                     prepared.discard()
                     manualLauncherDownload = (release.version, url)
                     NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -239,14 +252,24 @@ final class LauncherModel {
     func performInstall(_ product: Product) async {
         guard !updatingLauncher, !installing.contains(product.id), let repo = repository(for: product),
               let release = releases[product.id],
+              installed[product.id] == nil || hasUpdate(product),
               let asset = ReleaseService.usableAsset(release, from: repo) else { return }
         installing.insert(product.id)
         defer { installing.remove(product.id) }
         do {
-            let url = try await ReleaseService.install(asset, product: product, replacing: installed[product.id])
-            preferences.paths[product.id] = url.path
-            save()
-            scan()
+            let result = try await ReleaseService.install(
+                asset, releaseVersion: release.version, product: product, replacing: installed[product.id]
+            )
+            switch result {
+            case .installed(let url):
+                preferences.paths[product.id] = url.path
+                manualProductDownloads[product.id] = nil
+                save()
+                scan()
+            case .manualDownload(let url):
+                manualProductDownloads[product.id] = (release.version, url)
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
         } catch {
             self.error = error.localizedDescription
         }

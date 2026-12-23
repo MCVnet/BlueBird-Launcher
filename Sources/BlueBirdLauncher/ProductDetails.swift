@@ -60,7 +60,10 @@ struct ProductDetails: View {
                     Button("Speichern", action: saveRepository)
                         .disabled(model.installing.contains(product.id))
                 }
-                if let validation {
+                if model.manualDownload(for: product) != nil {
+                    Text("Das geprüfte DMG liegt in „Downloads“. Diese Version wird manuell installiert.")
+                        .foregroundStyle(.secondary)
+                } else if let validation {
                     Text(validation).foregroundStyle(.red)
                 } else if let message = model.releaseMessages[product.id] {
                     Text(message).foregroundStyle(.secondary)

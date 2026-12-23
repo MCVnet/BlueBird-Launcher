@@ -1,10 +1,12 @@
 import AppKit
 import CryptoKit
 import Foundation
+import Security
 
 enum LauncherError: LocalizedError {
     case invalidRepository, networkResponse(Int), invalidDownload, checksumMismatch
     case incompatibleImage, invalidSignature, running, destinationOccupied, changedInstallation
+    case releaseVersionMismatch, signingTeamChanged
     case commandFailed(String)
 
     var errorDescription: String? {
@@ -18,6 +20,8 @@ enum LauncherError: LocalizedError {
         case .running: "Beende die App vor der Installation oder Aktualisierung."
         case .destinationOccupied: "Am Installationsort liegt bereits eine andere Datei oder App."
         case .changedInstallation: "Die installierte App hat sich geändert. Aktualisiere die Übersicht und versuche es erneut."
+        case .releaseVersionMismatch: "Die App-Version im DMG passt nicht zum Release oder ist nicht neuer als die installierte Version."
+        case .signingTeamChanged: "Die Signatur gehört zu einem anderen Entwicklerteam als die installierte App."
         case .commandFailed(let details): details
         }
     }
@@ -30,6 +34,11 @@ struct PreparedRelease: Sendable {
     var diskImage: URL { directory.appending(path: "release.dmg") }
 
     func discard() { try? FileManager.default.removeItem(at: directory) }
+}
+
+enum InstallationResult: Sendable {
+    case installed(URL)
+    case manualDownload(URL)
 }
 
 enum ReleaseService {
@@ -69,12 +78,27 @@ enum ReleaseService {
         return asset
     }
 
-    static func install(_ asset: Release.Asset, product: Product, replacing installed: InstalledApp?) async throws -> URL {
+    static func install(
+        _ asset: Release.Asset, releaseVersion: String, product: Product, replacing installed: InstalledApp?
+    ) async throws -> InstallationResult {
         let files = FileManager.default
         let applications = files.homeDirectoryForCurrentUser.appending(path: "Applications", directoryHint: .isDirectory)
         let parent = installed?.url.deletingLastPathComponent() ?? applications
-        let prepared = try await prepare(asset, bundleID: product.id, in: parent)
+        let canWrite = files.isWritableFile(atPath: parent.path)
+            || (installed == nil && !files.fileExists(atPath: parent.path))
+        let prepared = try await prepare(asset, bundleID: product.id,
+                                         in: canWrite ? parent : files.temporaryDirectory, keepDiskImage: true)
         defer { prepared.discard() }
+
+        guard let candidate = InstalledApp(prepared.app) else { throw LauncherError.incompatibleImage }
+        try verifyVersion(candidate.version, releaseVersion: releaseVersion, installedVersion: installed?.version)
+        if let installed {
+            try verifySigningContinuity(from: installed.url, to: prepared.app)
+        }
+        let direct = await Task.detached(priority: .userInitiated) { canInstallDirectly(prepared.app) }.value
+        if !canWrite || !direct {
+            return .manualDownload(try saveDiskImage(prepared, named: asset.name))
+        }
 
         let destination = installed?.url ?? parent.appending(path: prepared.app.lastPathComponent, directoryHint: .isDirectory)
         guard NSRunningApplication.runningApplications(withBundleIdentifier: product.id).isEmpty else {
@@ -85,14 +109,62 @@ enum ReleaseService {
                   let current = InstalledApp(destination), current.id == product.id, current.version == installed.version else {
                 throw LauncherError.changedInstallation
             }
-            _ = try files.replaceItemAt(destination, withItemAt: prepared.app)
+            _ = try files.replaceItemAt(destination, withItemAt: prepared.app, options: .usingNewMetadataOnly)
         } else {
             let itemExists = (try? files.attributesOfItem(atPath: destination.path)) != nil
             let linkExists = (try? files.destinationOfSymbolicLink(atPath: destination.path)) != nil
             guard !itemExists, !linkExists else { throw LauncherError.destinationOccupied }
             try files.moveItem(at: prepared.app, to: destination)
         }
-        return destination
+        return .installed(destination)
+    }
+
+    static func verifyVersion(_ candidate: String, releaseVersion: String, installedVersion: String?) throws {
+        guard Versions.areEquivalent(candidate, releaseVersion),
+              installedVersion.map({ Versions.isNewer(candidate, than: $0) }) ?? true else {
+            throw LauncherError.releaseVersionMismatch
+        }
+    }
+
+    static func saveDiskImage(_ prepared: PreparedRelease, named filename: String) throws -> URL {
+        let files = FileManager.default
+        let downloads = try files.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let name = filename.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9_.-]*[.][dD][mM][gG]/) != nil
+            ? filename : "BlueBird-Update.dmg"
+        let suggested = downloads.appending(path: name)
+        do {
+            try files.moveItem(at: prepared.diskImage, to: suggested)
+            return suggested
+        } catch let error as CocoaError where error.code == .fileWriteFileExists {
+            let stem = suggested.deletingPathExtension().lastPathComponent
+            let alternative = downloads.appending(path: "\(stem)-\(UUID().uuidString.prefix(8)).dmg")
+            try files.moveItem(at: prepared.diskImage, to: alternative)
+            return alternative
+        }
+    }
+
+    static func canInstallDirectly(_ app: URL) -> Bool {
+        guard signingTeam(of: app) != nil else { return false }
+        do {
+            try run("/usr/bin/syspolicy_check", ["distribution", app.path])
+            return true
+        } catch { return false }
+    }
+
+    static func verifySigningContinuity(from current: URL, to candidate: URL) throws {
+        if let team = signingTeam(of: current), signingTeam(of: candidate) != team {
+            throw LauncherError.signingTeamChanged
+        }
+    }
+
+    static func signingTeam(of app: URL) -> String? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        var values: CFDictionary?
+        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
+        guard SecCodeCopySigningInformation(code, flags, &values) == errSecSuccess,
+              let info = values as? [String: Any] else { return nil }
+        return info[kSecCodeInfoTeamIdentifier as String] as? String
     }
 
     static func prepare(

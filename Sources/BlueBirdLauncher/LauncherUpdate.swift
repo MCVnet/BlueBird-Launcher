@@ -1,7 +1,6 @@
 import AppKit
 import Darwin
 import Foundation
-import Security
 
 enum LauncherUpdate {
     static let bundleID = "net.mcvnet.bluebird.launcher"
@@ -59,23 +58,7 @@ enum LauncherUpdate {
     }
 
     static func requiresManualInstall(_ prepared: PreparedRelease) -> Bool {
-        signingTeam(of: prepared.app) == nil
-    }
-
-    static func saveForManualInstall(_ prepared: PreparedRelease, version: String) throws -> URL {
-        let files = FileManager.default
-        let downloads = try files.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let version = version.prefix { $0.isASCII && ($0.isNumber || $0 == ".") }
-        let filename = "BlueBird-Launcher-\(version)"
-        let suggested = downloads.appending(path: "\(filename).dmg")
-        do {
-            try files.moveItem(at: prepared.diskImage, to: suggested)
-            return suggested
-        } catch let error as CocoaError where error.code == .fileWriteFileExists {
-            let alternative = downloads.appending(path: "\(filename)-\(UUID().uuidString.prefix(8)).dmg")
-            try files.moveItem(at: prepared.diskImage, to: alternative)
-            return alternative
-        }
+        !ReleaseService.canInstallDirectly(prepared.app)
     }
 
     @MainActor
@@ -165,19 +148,7 @@ enum LauncherUpdate {
               Versions.areEquivalent(candidate.version, expectedVersion),
               Versions.isNewer(candidate.version, than: current.version) else { throw UpdateError.versionMismatch }
         try ReleaseService.verifySignature(at: app)
-        if let currentTeam = signingTeam(of: current.url), signingTeam(of: app) != currentTeam {
-            throw LauncherError.invalidSignature
-        }
-    }
-
-    private static func signingTeam(of app: URL) -> String? {
-        var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return nil }
-        var values: CFDictionary?
-        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
-        guard SecCodeCopySigningInformation(code, flags, &values) == errSecSuccess,
-              let info = values as? [String: Any] else { return nil }
-        return info[kSecCodeInfoTeamIdentifier as String] as? String
+        try ReleaseService.verifySigningContinuity(from: current.url, to: app)
     }
 
     @MainActor

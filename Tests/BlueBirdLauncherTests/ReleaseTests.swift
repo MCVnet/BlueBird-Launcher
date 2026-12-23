@@ -82,3 +82,18 @@ private func asset(_ name: String, repo: String = "MCVnet/BlueBird-Launcher") ->
     #expect(release.diskImage(for: "arm64")?.name == dmg.name)
     #expect(release.diskImage(for: "x86_64") == nil)
 }
+
+@Test func syncUsesItsOfficialGitHubReleaseSource() {
+    #expect(Product.releaseSource(for: Product.syncID, overrides: [:])?.description == "MCVnet/BlueBird-Sync")
+    #expect(Product.releaseSource(for: Product.syncID, overrides: [Product.syncID: ""]) == nil)
+}
+
+@Test func appInstallRequiresThePublishedVersionAndRejectsDowngrades() throws {
+    try ReleaseService.verifyVersion("0.5.0", releaseVersion: "0.5", installedVersion: "0.4.0")
+    #expect(throws: LauncherError.self) {
+        try ReleaseService.verifyVersion("0.4.0", releaseVersion: "0.5.0", installedVersion: nil)
+    }
+    #expect(throws: LauncherError.self) {
+        try ReleaseService.verifyVersion("0.5.0", releaseVersion: "0.5.0", installedVersion: "0.6.0")
+    }
+}

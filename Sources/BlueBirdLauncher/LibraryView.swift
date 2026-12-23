@@ -324,7 +324,12 @@ struct LibraryView: View {
 
     private func status(_ product: Product) -> some View {
         let local = model.installed[product.id]
-        let label = local.map { "Version \($0.versionLabel)" } ?? "Nicht installiert"
+        let label: String
+        if model.hasUpdate(product), let local, let release = model.releases[product.id] {
+            label = "\(local.versionLabel) → \(release.version)"
+        } else {
+            label = local.map { "Version \($0.versionLabel)" } ?? "Nicht installiert"
+        }
         return Text(label)
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -341,7 +346,7 @@ struct ProductIcon: View {
         let filename: String?
         switch product.id {
         case "local.bluebird.folder": filename = "Folder"
-        case "net.mcvnet.bluebird.sync": filename = "Sync"
+        case Product.syncID: filename = "Sync"
         case Product.warbleID: filename = "Warble"
         default: filename = nil
         }
@@ -380,10 +385,16 @@ struct ProductAction: View {
     var body: some View {
         if model.installing.contains(product.id) {
             ProgressView().controlSize(.small).accessibilityLabel("Installation läuft")
+        } else if let download = model.manualDownload(for: product) {
+            Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([download]) }
+                .buttonStyle(.bordered)
+                .help("Das geprüfte DMG liegt in „Downloads“ und wird manuell installiert.")
         } else if model.hasUpdate(product), model.canInstall(product) {
             Button("Aktualisieren") { Task { await model.performInstall(product) } }
                 .buttonStyle(.borderedProminent)
                 .disabled(model.updatingLauncher)
+        } else if model.hasUpdate(product), let repo = model.repository(for: product) {
+            Link("GitHub-Release", destination: repo.releasePage)
         } else if model.installed[product.id] != nil {
             Button("Öffnen") { model.open(product) }
                 .buttonStyle(.bordered)
