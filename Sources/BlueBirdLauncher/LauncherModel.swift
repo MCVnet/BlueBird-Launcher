@@ -23,6 +23,7 @@ final class LauncherModel {
     private(set) var refreshing = false
     private(set) var hasCheckedUpdates = false
     private(set) var installFailures: [String: String] = [:]
+    var pendingRemoval: AppRemoval?
     private(set) var completedUpdates: [String: String] = [:]
     private(set) var launcherInstallFailure: String?
     var section: LibrarySection = .catalog
@@ -115,7 +116,8 @@ final class LauncherModel {
         guard app.id != Bundle.main.bundleIdentifier else { return }
         if !products.contains(where: { $0.id == app.id }) {
             preferences.products.append(Product(id: app.id, name: app.name,
-                                                 description: "Manuell hinzugefügte macOS-App.", symbol: "app.fill"))
+                                                 description: app.summary ?? "Manuell hinzugefügte macOS-App.",
+                                                 symbol: "app.fill"))
         }
         preferences.paths[app.id] = app.url.path
         save()
@@ -161,6 +163,49 @@ final class LauncherModel {
         completedUpdates[product.id] = nil
         save()
         scan()
+    }
+
+    func requestRemoval(_ product: Product) {
+        guard !updatingLauncher, !installing.contains(product.id), let app = installed[product.id] else { return }
+        do {
+            pendingRemoval = try AppRemoval.plan(for: app)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func performRemoval(_ plan: AppRemoval, includeData: Bool, includeCredentials: Bool) async throws {
+        let id = plan.app.id
+        guard !updatingLauncher, !installing.contains(id),
+              installed[id]?.url.standardizedFileURL == plan.bundle.url else {
+            throw LauncherError.changedInstallation
+        }
+        installing.insert(id)
+        defer {
+            installing.remove(id)
+            scan()
+        }
+
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) where !app.isTerminated {
+            guard app.terminate() else { throw LauncherError.running }
+        }
+        for _ in 0..<50 {
+            guard plan.isRunning else { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try plan.remove(includeData: includeData, includeCredentials: includeCredentials)
+
+        preferences.paths[id] = nil
+        preferences.notified[id] = nil
+        installFailures[id] = nil
+        completedUpdates[id] = nil
+        manualProductDownloads[id] = nil
+        save()
+        pendingRemoval = nil
+        if includeData && !plan.unavailable.isEmpty {
+            error = "Die App wurde deinstalliert. Diese Pfade konnten nicht geprüft oder entfernt werden:\n"
+                + plan.unavailable.map(\.path).joined(separator: "\n")
+        }
     }
 
     func setRepository(_ input: String, for product: Product) throws {

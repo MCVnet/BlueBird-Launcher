@@ -94,11 +94,14 @@ struct ProductDetails: View {
         if model.installing.contains(product.id) {
             ProgressView("Wird geladen und geprüft …").controlSize(.small)
         } else if model.installed[product.id] != nil {
-            Button("Öffnen") { model.open(product) }
+            ViewThatFits(in: .horizontal) {
+                HStack { installedActions }
+                VStack(alignment: .leading) { installedActions }
+            }
         } else if let url = model.manualDownload(for: product) {
             Button("DMG im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         } else if model.canInstall(product) {
-            Button(model.installFailures[product.id] == nil ? "Installation laden" : "Erneut versuchen") {
+            Button(model.installFailures[product.id] == nil ? "Installieren" : "Erneut versuchen") {
                 Task { await model.performInstall(product) }
             }
             .buttonStyle(.borderedProminent)
@@ -109,6 +112,12 @@ struct ProductDetails: View {
         if let message = model.installFailures[product.id] {
             Label(message, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.secondary)
         }
+    }
+
+    @ViewBuilder private var installedActions: some View {
+        Button("Öffnen") { model.open(product) }
+        Button("Deinstallieren …", role: .destructive) { model.requestRemoval(product) }
+            .disabled(model.updatingLauncher || model.installing.contains(product.id))
     }
 
     private var sourceEditor: some View {

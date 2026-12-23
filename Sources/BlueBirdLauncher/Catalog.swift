@@ -28,11 +28,11 @@ struct Product: Identifiable, Codable, Equatable, Sendable {
 
     static let builtIn = [
         Product(id: folderID, name: "BlueBird Folder",
-                description: "Dateien, Laufwerke und Server in einem Dateimanager.", symbol: "folder.fill"),
+                description: "Dateien, Laufwerke und Server in zwei Ordneransichten verwalten.", symbol: "folder.fill"),
         Product(id: syncID, name: "BlueBird Sync",
                 description: "Dateien zwischen Ordnern und Geräten synchronisieren.", symbol: "arrow.triangle.2.circlepath"),
         Product(id: warbleID, name: "BlueBird Warble",
-                description: "Diktate, Gespräche und Audiodateien lokal transkribieren.", symbol: "waveform")
+                description: "Diktate, Besprechungen und Audiodateien offline transkribieren.", symbol: "waveform")
     ]
 }
 
@@ -41,6 +41,7 @@ struct InstalledApp: Sendable {
     let id: String
     let name: String
     let version: String
+    let summary: String?
 
     init?(_ url: URL) {
         guard url.pathExtension.lowercased() == "app",
@@ -58,6 +59,9 @@ struct InstalledApp: Sendable {
             ?? plist["CFBundleName"] as? String
             ?? url.deletingPathExtension().lastPathComponent
         version = plist["CFBundleShortVersionString"] as? String ?? ""
+        let infoText = (plist["CFBundleGetInfoString"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        summary = infoText.isEmpty ? nil : infoText
     }
 
     var versionLabel: String { version.isEmpty ? "Unbekannt" : version }

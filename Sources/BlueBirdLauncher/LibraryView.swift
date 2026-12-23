@@ -98,6 +98,9 @@ struct LibraryView: View {
         } message: {
             Text(model.error ?? "")
         }
+        .sheet(item: $model.pendingRemoval) { plan in
+            AppRemovalSheet(model: model, plan: plan)
+        }
         .onChange(of: model.section) { search = ""; inspectedID = nil }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.scan() }
@@ -234,8 +237,17 @@ struct LibraryView: View {
             Button("Öffnen") { model.open(product) }
                 .accessibilityLabel("\(product.name) öffnen")
                 .disabled(model.installing.contains(product.id))
+        } else if model.installing.contains(product.id) {
+            ProgressView().controlSize(.small).accessibilityLabel("Installation läuft")
+        } else if model.canInstall(product), model.manualDownload(for: product) == nil {
+            Button("Installieren") {
+                inspect(product)
+                Task { await model.performInstall(product) }
+            }
+            .accessibilityLabel("\(product.name) installieren")
+            .disabled(model.updatingLauncher)
         } else {
-            Button(model.canInstall(product) ? "Installieren …" : "Einrichten …") { inspect(product) }
+            Button("Einrichten …") { inspect(product) }
         }
     }
 
@@ -265,6 +277,8 @@ struct LibraryView: View {
             Button("Öffnen") { model.open(product) }
                 .disabled(model.installing.contains(product.id))
             Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
+            Button("Deinstallieren …", role: .destructive) { model.requestRemoval(product) }
+                .disabled(model.updatingLauncher || model.installing.contains(product.id))
         }
         Button("Details anzeigen") { inspect(product) }
     }
