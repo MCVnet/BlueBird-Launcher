@@ -2,6 +2,12 @@
 
 Die Versionsnummern verlinken auf die jeweiligen GitHub-Releases mit Download und Prüfnachweis.
 
+## [0.3.1](https://github.com/MCVnet/BlueBird-Launcher/releases/tag/v0.3.1)
+
+- Katalog mit großen Original-Icons und drei sichtbaren Kernfunktionen je Karte.
+- Funktionssuche und ausführlichere Erklärungen im Inspektor.
+- Universal-DMG mit Developer-ID-Signatur und Apple-Notarisierung.
+
 ## [0.3.0](https://github.com/MCVnet/BlueBird-Launcher/releases/tag/v0.3.0)
 
 - Kompakter BlueBird-Katalog mit App-Informationen, Downloadgröße und Aktionen.
