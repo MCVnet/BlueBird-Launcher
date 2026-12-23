@@ -23,7 +23,7 @@ struct ReleaseHistoryView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(selectVersion ? "Version auswählen" : "Versionshinweise")
                 .font(.title2.weight(.semibold))
-            Text(product.name).foregroundStyle(.secondary)
+            SuiteBrand.text(product.name, size: 13).foregroundStyle(.secondary).accessibilityLabel(product.name)
             if loading { ProgressView("Versionen werden geladen …").controlSize(.small) }
             if let error { Label(error, systemImage: "exclamationmark.triangle").font(.callout) }
             if !history.isEmpty {

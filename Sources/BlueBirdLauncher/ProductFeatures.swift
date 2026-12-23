@@ -70,3 +70,55 @@ extension Product {
         }
     }
 }
+
+extension Product {
+    var overviewDescription: String {
+        switch id {
+        case Self.folderID:
+            """
+            BlueBird Folder ist ein Dateimanager für Arbeitsabläufe, bei denen du zwei Orte gleichzeitig im Blick behalten willst. Öffne zum Beispiel ein Projekt links und eine Freigabe rechts, vergleiche die Inhalte und kopiere oder verschiebe Dateien zwischen den Ansichten.
+
+            Die Ansichten haben eigene Tabs. Favoriten und Arbeitsbereiche bringen dich zurück zu regelmäßig genutzten Orten. Du kannst lokale Dateien, Archive sowie unterstützte Server und Cloud-Speicher in derselben Oberfläche durchsuchen. Beim Stapelumbenennen zeigt dir die Vorschau die neuen Dateinamen vor der Ausführung.
+            """
+        case Self.syncID:
+            """
+            BlueBird Sync gleicht Dateien zwischen zwei Ordnern ab. Die Ordner können auf deinem Mac, einem externen Laufwerk oder einer eingebundenen Netzwerkfreigabe liegen. Pro Aufgabe bestimmst du, ob Änderungen in eine Richtung oder in beide Richtungen übernommen werden.
+
+            Vor dem Anwenden zeigt eine Vorschau die geplanten Kopier- und Löschaktionen sowie mögliche Konflikte. Du kannst Aufgaben manuell, nach Zeitplan oder durch Ereignisse auslösen. Im Verlauf siehst du die ausgeführten Änderungen und kannst gesicherte Dateiversionen wiederherstellen.
+            """
+        case Self.warbleID:
+            """
+            BlueBird Warble wandelt Gesprochenes auf deinem Mac in Text um. Starte ein Diktat per Kurzbefehl und füge den erkannten Text in die aktive App ein. Vorhandene Audio- und Videodateien kannst du ebenfalls transkribieren.
+
+            Für Besprechungen nimmt Warble mit deiner Freigabe das Mikrofon und optional den Systemton auf. Die Transkription läuft mit lokalen Modellen. Im Verlauf kannst du frühere Ergebnisse erneut öffnen und für deine weitere Arbeit kopieren oder speichern.
+            """
+        case LauncherUpdate.bundleID:
+            """
+            Der Bluebird Tool Suite Launcher bündelt Folder, Sync und Warble in einem Katalog. Jede Karte zeigt, wofür die App gedacht ist, welche Version verfügbar ist und wie groß der passende Download für diesen Mac ist.
+
+            Der Launcher lädt freigegebene GitHub-Pakete, prüft sie und führt unterstützte Installationen und Updates selbst aus. In der Verwaltung kannst du einen Installationsort festlegen, Versionshinweise lesen, ältere Tool-Versionen auswählen oder die gefundenen App-Dateien vor einer Deinstallation prüfen.
+            """
+        default:
+            description
+        }
+    }
+
+    var previewResource: String? {
+        switch id {
+        case Self.folderID: "Folder"
+        case Self.syncID: "Sync"
+        case Self.warbleID: "Warble"
+        case LauncherUpdate.bundleID: "Launcher"
+        default: nil
+        }
+    }
+
+    var previewDescription: String {
+        switch id {
+        case Self.folderID: "Zwei Dateiansichten in BlueBird Folder"
+        case Self.syncID: "Aufgabenübersicht in BlueBird Sync"
+        case Self.warbleID: "Diktatansicht in BlueBird Warble"
+        default: "Rasteransicht im Bluebird Tool Suite Launcher"
+        }
+    }
+}

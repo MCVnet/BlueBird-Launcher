@@ -11,7 +11,7 @@ struct AppRemovalSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("\(plan.app.name) deinstallieren?")
+            SuiteBrand.text("\(plan.app.name) deinstallieren?", size: 20)
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             Text("Der Launcher beendet die App bei Bedarf und verschiebt die aufgeführten Dateien in den Papierkorb.")

@@ -1,67 +1,99 @@
 import SwiftUI
 
 struct ProductDetails: View {
-    let model: LauncherModel
+    @Bindable var model: LauncherModel
     let product: Product
     let close: () -> Void
-    let showVersions: (Bool) -> Void
     @ViewState private var repository = ""
     @ViewState private var description = ""
     @ViewState private var validation: String?
     @ViewState private var confirmingRemoval = false
-    @ViewState private var tab = DetailPage.overview
+    @ViewState private var tab: DetailPage
     @ViewState private var arguments = ""
+    @ViewState private var history: HistoryMode?
+    @Environment(\.colorScheme) private var colorScheme
 
-    private enum DetailPage: String, CaseIterable {
+    enum DetailPage: String, CaseIterable {
         case overview = "Übersicht"
         case notes = "Versionshinweise"
         case manage = "Verwalten"
     }
 
-    private var isCustom: Bool { !Product.builtIn.contains { $0.id == product.id } }
+    private enum HistoryMode: String, Identifiable {
+        case notes, versions
+        var id: Self { self }
+    }
+
+    init(model: LauncherModel, product: Product, initialPage: DetailPage, close: @escaping () -> Void) {
+        self.model = model
+        self.product = product
+        self.close = close
+        _tab = ViewState(initialValue: initialPage)
+    }
+
+    private var isLauncher: Bool { product.id == LauncherUpdate.bundleID }
+    private var palette: RasterPalette { RasterPalette(colorScheme) }
+    private var isCustom: Bool { !isLauncher && !Product.builtIn.contains { $0.id == product.id } }
+    private var release: Release? { isLauncher ? model.launcherRelease : model.releases[product.id] }
+    private var source: Repository? { isLauncher ? LauncherUpdate.repository : model.repository(for: product) }
+    private var preview: NSImage? {
+        guard let name = product.previewResource,
+              let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Previews")
+        else { return nil }
+        return NSImage(contentsOf: url)
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 15) {
-                HStack {
-                    Text("App-Details").font(.headline).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button("Details schließen", systemImage: "xmark", action: close)
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .keyboardShortcut(.cancelAction)
-                        .help("Details schließen (Esc)")
-                }
-                ProductIcon(product: product, installed: model.installed[product.id], size: 78)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(product.name).font(.title2.weight(.semibold))
-                    Text(product.description).foregroundStyle(.secondary)
-                }
-                appActions
-                Picker("Details", selection: $tab) {
-                    ForEach(DetailPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                switch tab {
-                case .overview:
-                    if !product.features.isEmpty { featureList }
-                    overview
-                case .notes:
-                    if let release = model.releases[product.id] { ReleaseNotes(release: release) }
-                    else { Text("Keine Versionshinweise verfügbar.").foregroundStyle(.secondary) }
-                    Button("Weitere Versionen …") { showVersions(false) }
-                        .disabled(model.repository(for: product) == nil)
-                case .manage: management
-                }
+        VStack(spacing: 0) {
+            header.background(palette.bar)
+            Divider().overlay(palette.border)
+            Picker("App-Details", selection: $tab) {
+                ForEach(DetailPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .padding(16)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 22)
+            .padding(.top, 14)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    switch tab {
+                    case .overview: overview
+                    case .notes: notes
+                    case .manage: management
+                    }
+                }
+                .padding(22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let source {
+                Divider().overlay(palette.border)
+                HStack(spacing: 14) {
+                    Link("GitHub-Repository", destination: source.page)
+                    Link("Alle Versionen", destination: source.releasePage)
+                    Spacer()
+                    Link("Support", destination: source.page.appending(path: "issues"))
+                }
+                .font(.callout)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 13)
+                .background(palette.bar)
+            }
         }
+        .background(palette.background)
         .onAppear {
-            repository = model.repository(for: product)?.description ?? ""
+            repository = source?.description ?? ""
             description = product.description
             arguments = model.launchArguments(for: product)
+        }
+        .sheet(item: $history) { mode in
+            ReleaseHistoryView(model: model, product: product, selectVersion: mode == .versions)
+        }
+        .sheet(item: $model.pendingRemoval) { plan in
+            AppRemovalSheet(model: model, plan: plan)
         }
         .confirmationDialog("App aus dem Katalog entfernen?", isPresented: $confirmingRemoval) {
             Button("Entfernen", role: .destructive) {
@@ -71,22 +103,107 @@ struct ProductDetails: View {
         }
     }
 
-    private var overview: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            LabeledContent("Installiert", value: model.installed[product.id]?.versionLabel ?? "Nein")
-            LabeledContent("Verfügbar", value: model.releases[product.id]?.version ?? "—")
-            if let repo = model.repository(for: product) {
-                if let release = model.releases[product.id],
-                   let bytes = ReleaseService.usableAsset(release, from: repo)?.size {
-                    LabeledContent("Download", value: ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+    private var header: some View {
+        HStack(spacing: 13) {
+            ProductIcon(product: product, installed: model.installed[product.id], size: 78)
+            VStack(alignment: .leading, spacing: 5) {
+                let name = isLauncher ? SuiteBrand.heading : product.name
+                SuiteBrand.text(name, size: 24).font(.system(size: 24, weight: .semibold))
+                    .accessibilityLabel(name)
+                    .accessibilityAddTraits(.isHeader)
+                if let category = product.category {
+                    Text(category).foregroundStyle(.secondary)
+                } else if !isLauncher {
+                    SuiteBrand.text(product.description, size: 13).foregroundStyle(.secondary)
                 }
-                Button("Version auswählen …") { showVersions(true) }
-                Link("GitHub-Repository", destination: repo.page)
-                Link("Alle Versionen", destination: repo.releasePage)
-                Link("Support", destination: repo.page.appending(path: "issues"))
+            }
+            Spacer(minLength: 10)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { appActions }
+                VStack(alignment: .trailing, spacing: 6) { appActions }
+            }
+            Button("Details schließen", systemImage: "xmark", action: close)
+                .labelStyle(.iconOnly)
+                .keyboardShortcut(.cancelAction)
+                .help("Details schließen (Esc)")
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+    }
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 23) {
+            HStack(alignment: .top, spacing: 24) {
+                about.layoutPriority(1)
+                sidebar.frame(width: 225)
+            }
+            if !product.features.isEmpty { featureList }
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            installation
+            if let preview {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Vorschau").font(.headline).accessibilityAddTraits(.isHeader)
+                    Image(nsImage: preview)
+                        .resizable().interpolation(.high).scaledToFit()
+                        .frame(maxWidth: 345, maxHeight: 165, alignment: .leading)
+                        .clipShape(.rect(cornerRadius: 8))
+                        .accessibilityLabel(product.previewDescription)
+                }
+            }
+        }
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Über diese App").font(.headline).accessibilityAddTraits(.isHeader)
+            SuiteBrand.text(product.overviewDescription, size: 13)
+                .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(product.overviewDescription)
+            if let release {
+                Text("Neu in \(release.version)").font(.headline).accessibilityAddTraits(.isHeader)
+                Text(release.publishedAt.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "Stabile Version")
+                    .font(.caption).foregroundStyle(.secondary)
+                if release.notes != nil {
+                    Button("Versionshinweise lesen") { tab = .notes }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var installation: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Installation").font(.headline).accessibilityAddTraits(.isHeader)
+            LabeledContent("Installiert", value: isLauncher ? model.launcherVersion : model.installed[product.id]?.versionLabel ?? "Nein")
+            LabeledContent("Verfügbar", value: release?.version ?? "—")
+            if let source, let release, let bytes = ReleaseService.usableAsset(release, from: source)?.size {
+                LabeledContent("Download", value: ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+            }
+            if source != nil && !isLauncher {
+                Button("Version auswählen …") { history = .versions }
+            }
+            if !isLauncher, let message = model.installFailures[product.id] ?? model.releaseMessages[product.id] {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
             }
         }
         .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(palette.card, in: .rect(cornerRadius: 10))
+    }
+
+    @ViewBuilder private var notes: some View {
+        if let release { ReleaseNotes(release: release) }
+        else { Text("Keine Versionshinweise verfügbar.").foregroundStyle(.secondary) }
+        if !isLauncher, source != nil {
+            Button("Weitere Versionen …") { history = .notes }
+        }
     }
 
     private var featureList: some View {
@@ -108,10 +225,19 @@ struct ProductDetails: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
+        .background(palette.card, in: .rect(cornerRadius: 12))
     }
 
-    private var management: some View {
+    @ViewBuilder private var management: some View {
+        if isLauncher {
+            LabeledContent("Standard-Installationsordner", value: model.defaultInstallDirectory.path)
+            SettingsLink { Text("Einstellungen öffnen") }
+        } else {
+            manageProduct
+        }
+    }
+
+    private var manageProduct: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Installationsordner").font(.headline)
@@ -134,6 +260,10 @@ struct ProductDetails: View {
                     .disabled(arguments == model.launchArguments(for: product))
             }
             DisclosureGroup("Update-Quelle") { sourceEditor }
+            if model.installed[product.id] != nil {
+                Button("Deinstallieren …", role: .destructive) { model.requestRemoval(product) }
+                    .disabled(model.updatingLauncher || model.installing.contains(product.id))
+            }
             if isCustom {
                 DisclosureGroup("Kurzbeschreibung") {
                     TextField("Kurzbeschreibung", text: $description, axis: .vertical)
@@ -149,44 +279,34 @@ struct ProductDetails: View {
     }
 
     @ViewBuilder private var appActions: some View {
-        if model.hasUpdate(product) {
+        if isLauncher {
+            if model.updatingLauncher {
+                ProgressView().controlSize(.small)
+            } else if model.availableLauncherUpdate != nil {
+                Button("Update öffnen") {
+                    close()
+                    model.openUpdates()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else if model.installing.contains(product.id) {
+            ProgressView("Wird geladen und geprüft …").controlSize(.small)
+        } else {
+            if model.installed[product.id] != nil {
+                Button("Öffnen") { model.open(product) }
+            }
             if let url = model.manualDownload(for: product) {
-                Button("Update im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            } else {
-                Button("Auf \(model.releases[product.id]?.version ?? "") aktualisieren") {
+                Button("DMG im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            } else if model.canInstall(product), model.installed[product.id] == nil || model.hasUpdate(product) {
+                Button(model.installed[product.id] == nil ? "Installieren" : "Aktualisieren") {
                     Task { await model.performInstall(product) }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(model.installing.contains(product.id) || model.updatingLauncher || !model.canInstall(product))
+                .disabled(model.updatingLauncher)
+            } else if model.installed[product.id] == nil {
+                Button("Vorhandene App auswählen …") { model.chooseApp(for: product) }
             }
         }
-        if model.installing.contains(product.id) {
-            ProgressView("Wird geladen und geprüft …").controlSize(.small)
-        } else if model.installed[product.id] != nil {
-            ViewThatFits(in: .horizontal) {
-                HStack { installedActions }
-                VStack(alignment: .leading) { installedActions }
-            }
-        } else if let url = model.manualDownload(for: product) {
-            Button("DMG im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-        } else if model.canInstall(product) {
-            Button(model.installFailures[product.id] == nil ? "Installieren" : "Erneut versuchen") {
-                Task { await model.performInstall(product) }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(model.updatingLauncher)
-        } else {
-            Button("Vorhandene App auswählen …") { model.chooseApp(for: product) }
-        }
-        if let message = model.installFailures[product.id] {
-            Label(message, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.secondary)
-        }
-    }
-
-    @ViewBuilder private var installedActions: some View {
-        Button("Öffnen") { model.open(product) }
-        Button("Deinstallieren …", role: .destructive) { model.requestRemoval(product) }
-            .disabled(model.updatingLauncher || model.installing.contains(product.id))
     }
 
     private var sourceEditor: some View {

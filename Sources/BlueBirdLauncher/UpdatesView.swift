@@ -202,7 +202,7 @@ private struct UpdateRow<Icon: View, Actions: View>: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(.headline)
+            SuiteBrand.text(name, size: 13).font(.headline).accessibilityLabel(name)
             if let installed, let available {
                 Text("Installiert \(installed) · Verfügbar \(available)")
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary)

@@ -2,6 +2,12 @@
 
 Die Versionsnummern verlinken auf die jeweiligen GitHub-Releases mit Download und Prüfnachweis.
 
+## [0.3.3](https://github.com/MCVnet/BlueBird-Launcher/releases/tag/v0.3.3)
+
+- Ein Klick auf eine App-Karte öffnet ein großes Detailfenster mit ausführlicher Beschreibung, App-Vorschau, Funktionen und Installationsdaten.
+- Die Reiter Übersicht, Versionshinweise und Verwalten bündeln die Informationen und Aktionen zur ausgewählten App.
+- Neue Überschrift „Bluebird Tool Suite Launcher“ mit einer Wortmarke aus Ethnocentric als Grafik.
+
 ## [0.3.2](https://github.com/MCVnet/BlueBird-Launcher/releases/tag/v0.3.2)
 
 - Kompaktes Raster mit BlueBird-Icons, Kurzbeschreibungen, Kernfunktionen und direkten App-Aktionen.

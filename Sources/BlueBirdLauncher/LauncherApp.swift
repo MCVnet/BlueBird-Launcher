@@ -31,7 +31,7 @@ struct LauncherApp: App {
     }()
 
     var body: some Scene {
-        Window("BlueBird Launcher", id: "library") {
+        Window(SuiteBrand.heading, id: "library") {
             LibraryView(model: model, listLayout: $listLayout)
                 .preferredColorScheme(appearance.colorScheme)
                 .frame(minWidth: 720, minHeight: 410)
@@ -93,9 +93,11 @@ private struct LauncherMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("BlueBird Launcher öffnen") {
+        Button {
             openWindow(id: "library")
             NSApp.activate()
+        } label: {
+            SuiteBrand.text("BlueBird Launcher öffnen", size: 13)
         }
         Divider()
         ForEach(model.products.filter { model.installed[$0.id] != nil }) { product in

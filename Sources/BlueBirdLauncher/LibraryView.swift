@@ -9,7 +9,7 @@ enum LibrarySection: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-private struct RasterPalette {
+struct RasterPalette {
     let background: Color
     let bar: Color
     let card: Color
@@ -57,7 +57,8 @@ struct LibraryView: View {
     @Bindable var model: LauncherModel
     @Binding var listLayout: Bool
     @ViewState private var search = ""
-    @ViewState private var inspectedID: Product.ID?
+    @ViewState private var details: DetailSelection?
+    @ViewState private var windowSize = CGSize(width: 1280, height: 640)
     @ViewState private var productPanel: ProductPanel?
     @ViewState private var launchOptions = ""
     @ViewState private var sortByName = false
@@ -66,23 +67,25 @@ struct LibraryView: View {
     private struct ProductPanel: Identifiable {
         let product: Product
         let action: Action
-        enum Action: String { case notes, versions, launch }
+        enum Action: String { case versions, launch }
         var id: String { product.id + action.rawValue }
     }
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openWindow) private var openWindow
     @FocusState private var searchFocused: Bool
-    @ViewState private var showLauncherNotes = false
+    private struct DetailSelection: Identifiable {
+        let product: Product
+        let page: ProductDetails.DetailPage
+        var id: String { product.id }
+    }
 
     private var palette: RasterPalette { RasterPalette(colorScheme) }
 
-    private var inspectedProduct: Product? {
-        model.products.first { $0.id == inspectedID }
-    }
-
-    private var inspectorPresented: Binding<Bool> {
-        Binding(get: { inspectedProduct != nil }, set: { if !$0 { inspectedID = nil } })
+    private var catalogRemoval: Binding<AppRemoval?> {
+        Binding(get: { details == nil ? model.pendingRemoval : nil }, set: {
+            if details == nil { model.pendingRemoval = $0 }
+        })
     }
 
     private var visibleProducts: [Product] {
@@ -116,30 +119,11 @@ struct LibraryView: View {
         }
         .background(palette.background)
         .ignoresSafeArea(.container, edges: .top)
-        .inspector(isPresented: inspectorPresented) {
-            if let product = inspectedProduct {
-                ProductDetails(model: model, product: product, close: { inspectedID = nil }) { choose in
-                    productPanel = ProductPanel(product: product, action: choose ? .versions : .notes)
-                }
-                .id(product.id)
-                .inspectorColumnWidth(min: 285, ideal: 360, max: 500)
-            }
-        }
-        .sheet(isPresented: $showLauncherNotes) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Versionshinweise · BlueBird Launcher").font(.title2.weight(.semibold))
-                if let release = model.launcherRelease {
-                    ScrollView { ReleaseNotes(release: release) }
-                        .frame(maxHeight: 280)
-                }
-                HStack {
-                    Link("Alle Versionen auf GitHub", destination: LauncherUpdate.repository.releasePage)
-                    Spacer()
-                    Button("Schließen") { showLauncherNotes = false }.keyboardShortcut(.cancelAction)
-                }
-            }
-            .padding(22)
-            .frame(width: 520)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 }
+        .sheet(item: $details) { selection in
+            ProductDetails(model: model, product: selection.product, initialPage: selection.page) { details = nil }
+                .frame(width: min(940, max(650, windowSize.width - 44)),
+                       height: min(650, max(355, windowSize.height - 44)))
         }
         .alert("BlueBird Launcher", isPresented: Binding(
             get: { model.error != nil },
@@ -149,13 +133,13 @@ struct LibraryView: View {
         } message: {
             Text(model.error ?? "")
         }
-        .sheet(item: $model.pendingRemoval) { plan in
+        .sheet(item: catalogRemoval) { plan in
             AppRemovalSheet(model: model, plan: plan)
         }
         .sheet(item: $productPanel) { panel in
             if panel.action == .launch {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Startoptionen für \(panel.product.name)").font(.headline)
+                    SuiteBrand.text("Startoptionen für \(panel.product.name)", size: 13).font(.headline)
                     TextField("Ein Argument pro Zeile", text: $launchOptions, axis: .vertical)
                         .lineLimit(4...7).textFieldStyle(.roundedBorder)
                     HStack {
@@ -170,10 +154,10 @@ struct LibraryView: View {
                 }
                 .padding(20).frame(width: 440)
             } else {
-                ReleaseHistoryView(model: model, product: panel.product, selectVersion: panel.action == .versions)
+                ReleaseHistoryView(model: model, product: panel.product, selectVersion: true)
             }
         }
-        .onChange(of: model.section) { search = ""; inspectedID = nil }
+        .onChange(of: model.section) { search = ""; details = nil }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.scan() }
         }
@@ -183,10 +167,13 @@ struct LibraryView: View {
         HStack(spacing: 20) {
             HStack(spacing: 8) {
                 ProductIcon(product: .launcher, installed: LauncherUpdate.installed, size: 37)
-                Text("BlueBird").font(.system(size: 17, weight: .bold)).fixedSize()
-                Text("Launcher").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize()
+                SuiteBrand.text(SuiteBrand.heading, size: 15)
+                    .font(.system(size: 13, weight: .semibold))
+                    .fixedSize()
+                    .accessibilityLabel(SuiteBrand.heading)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .frame(width: 166, alignment: .leading)
+            .frame(width: 265, alignment: .leading)
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -211,7 +198,7 @@ struct LibraryView: View {
             }
             .buttonStyle(RasterButtonStyle(palette: palette))
             .help("Einstellungen")
-            .frame(width: 214, alignment: .trailing)
+            .frame(width: 70, alignment: .trailing)
         }
         .padding(.leading, 72)
         .padding(.trailing, 24)
@@ -361,8 +348,11 @@ struct LibraryView: View {
     }
 
     private func inspect(_ product: Product) {
-        if product.id == LauncherUpdate.bundleID { showLauncherNotes = true }
-        else { inspectedID = product.id }
+        details = DetailSelection(product: product, page: .overview)
+    }
+
+    private func showNotes(_ product: Product) {
+        details = DetailSelection(product: product, page: .notes)
     }
 
     private func card(_ product: Product) -> some View {
@@ -379,11 +369,13 @@ struct LibraryView: View {
                 ProductIcon(product: product, installed: model.installed[product.id], size: 64)
                     .padding(.leading, -4)
                 VStack(alignment: .leading, spacing: 4) {
-                    Button(product.name) { inspect(product) }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 15, weight: .semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text(product.description)
+                    Button { inspect(product) } label: {
+                        SuiteBrand.text(product.name).font(.system(size: 15, weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(product.name)
+                    .accessibilityAddTraits(.isHeader)
+                    SuiteBrand.text(product.description, size: 12)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(2, reservesSpace: true)
@@ -393,7 +385,7 @@ struct LibraryView: View {
 
                 Menu {
                     if isLauncher {
-                        Button("Versionshinweise") { showLauncherNotes = true }
+                        Button("Versionshinweise") { showNotes(product) }
                         Link("Alle Versionen auf GitHub", destination: LauncherUpdate.repository.releasePage)
                     } else {
                         appCommands(product)
@@ -442,8 +434,7 @@ struct LibraryView: View {
                 primaryAction(product, installed: installed)
                 if !changesVersion {
                     Button {
-                        if isLauncher { showLauncherNotes = true }
-                        else { productPanel = ProductPanel(product: product, action: .notes) }
+                        showNotes(product)
                     } label: {
                         ViewThatFits(in: .horizontal) {
                             Text("Versionshinweise").fixedSize()
@@ -465,6 +456,8 @@ struct LibraryView: View {
             Rectangle().fill(tint).frame(height: 2).allowsHitTesting(false)
         }
         .clipShape(.rect(cornerRadius: 9))
+        .contentShape(.rect(cornerRadius: 9))
+        .onTapGesture { inspect(product) }
         .contextMenu { if !isLauncher { appCommands(product) } }
     }
 
@@ -523,7 +516,7 @@ struct LibraryView: View {
         }
         Button("Details anzeigen") { inspect(product) }
         if let repo = model.repository(for: product) {
-            Button("Versionshinweise …") { productPanel = ProductPanel(product: product, action: .notes) }
+            Button("Versionshinweise …") { showNotes(product) }
             Button("Version auswählen …") { productPanel = ProductPanel(product: product, action: .versions) }
             Divider()
             Link("GitHub-Repository", destination: repo.page)
