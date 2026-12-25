@@ -71,8 +71,12 @@ struct AppRemoval: Identifiable {
         switch app.id {
         case Product.folderID:
             locations.append(("Application Support/Bluebird Folder", "Verlauf und Cloud-Konfiguration"))
+        case Product.lastcallID:
+            locations.append(("Application Support/BlueBird Lastcall", "Sicherungen vorheriger App-Versionen"))
         case Product.warbleID:
             locations.append(("Application Support/BlueBird Warble", "Modelle, Verlauf und Aufnahmen"))
+        case Product.typeAndSpeakID:
+            locations.append(("Application Support/Bluebird Type & Speak", "Modelle, Verlauf und Schreibstile"))
         default:
             break
         }

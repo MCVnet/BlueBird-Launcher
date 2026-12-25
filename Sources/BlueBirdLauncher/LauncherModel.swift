@@ -177,11 +177,17 @@ final class LauncherModel {
             let registered = workspace.urlForApplication(withBundleIdentifier: product.id)
             var candidates = [saved].compactMap { $0 }
             let directory = Bundle.main.bundleURL.deletingLastPathComponent()
-            if product.id == Product.warbleID,
-               directory.lastPathComponent == "dist",
+            if directory.lastPathComponent == "dist",
                directory.deletingLastPathComponent().lastPathComponent == "BlueBird-Launcher" {
                 let root = directory.deletingLastPathComponent().deletingLastPathComponent()
-                candidates.append(root.appending(path: "BlueBirdWarble/dist/BlueBird Warble.app"))
+                switch product.id {
+                case Product.warbleID:
+                    candidates.append(root.appending(path: "BlueBirdWarble/dist/BlueBird Warble.app"))
+                case Product.lastcallID:
+                    candidates.append(root.appending(path: "BlueBird-Lastcall/dist/BlueBird Lastcall.app"))
+                default:
+                    break
+                }
             }
             candidates += suggested + [registered].compactMap { $0 }
             installed[product.id] = candidates.lazy.compactMap(InstalledApp.init)

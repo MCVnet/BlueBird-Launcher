@@ -20,6 +20,8 @@ extension Product {
         case Self.folderID: "Dateiverwaltung"
         case Self.syncID: "Synchronisierung"
         case Self.warbleID: "Sprache und Audio"
+        case Self.typeAndSpeakID: "Textbearbeitung"
+        case Self.lastcallID: "App-Updates"
         default: nil
         }
     }
@@ -29,7 +31,9 @@ extension Product {
         let hex: UInt32 = switch id {
         case Self.folderID: dark ? 0x83BAFF : 0x254E91
         case Self.syncID: dark ? 0x71D7C2 : 0x17675A
+        case Self.lastcallID: dark ? 0xFFAD99 : 0x973E38
         case Self.warbleID: dark ? 0xD3A7F3 : 0x70418E
+        case Self.typeAndSpeakID: dark ? 0xF5C66D : 0x80560E
         case LauncherUpdate.bundleID: dark ? 0xE1AB76 : 0x915825
         default: dark ? 0x8EBEFF : 0x27558C
         }
@@ -59,6 +63,19 @@ extension Product {
                 .init("Besprechungen transkribieren", "person.2", "Zeichne mit Freigabe Mikrofon und Systemton auf und transkribiere die Aufnahme."),
                 .init("Audiodateien transkribieren", "waveform", "Öffne vorhandene Audiodateien und wandle sie auf dem Mac in Text um."),
                 .init("Lokale Modelle und Verlauf", "internaldrive", "Wähle passende Modelle und öffne gespeicherte Transkriptionen erneut.")
+            ]
+        case Self.typeAndSpeakID:
+            [
+                .init("Korrigieren und überarbeiten", "pencil.line", "Bearbeite markierten Text per Kurzbefehl und prüfe das Ergebnis in der Vorschau, bevor du es übernimmst."),
+                .init("Übersetzen", "globe", "Übersetze markierten Text ins Englische, Spanische oder Französische."),
+                .init("Lokal auf dem Mac", "internaldrive", "Verarbeite Texte mit einem lokalen Modell auf Apple Silicon. Lade dazu ein Modell in der App herunter oder wähle eine vorhandene GGUF-Datei aus."),
+                .init("Eigene Schreibstile", "text.badge.star", "Wähle ein Stilprofil oder hinterlege eigene Beispiele für die Überarbeitung.")
+            ]
+        case Self.lastcallID:
+            [
+                .init("Updateübersicht", "arrow.down.circle", "Prüfe Sparkle, GitHub, Electron, Homebrew und den Mac App Store."),
+                .init("Menüleiste", "bell", "Sieh verfügbare Updates in der Menüleiste und aktiviere macOS-Mitteilungen."),
+                .init("Versionssicherung", "arrow.counterclockwise", "Hole die vorherige App-Version nach einer Direktinstallation zurück.")
             ]
         case LauncherUpdate.bundleID:
             [
@@ -92,9 +109,15 @@ extension Product {
 
             Für Besprechungen nimmt Warble mit deiner Freigabe das Mikrofon und optional den Systemton auf. Die Transkription läuft mit lokalen Modellen. Im Verlauf kannst du frühere Ergebnisse erneut öffnen und für deine weitere Arbeit kopieren oder speichern.
             """
+        case Self.typeAndSpeakID:
+            """
+            Type & Speak bearbeitet markierten Text direkt aus deiner Mac-App. Starte die Korrektur, Überarbeitung oder Übersetzung per Kurzbefehl. In der Vorschau kannst du den Vorschlag prüfen, kopieren oder in der Quell-App übernehmen. Für Überarbeitungen kannst du eigene Schreibstile hinterlegen.
+
+            Die App benötigt einen Mac mit Apple Silicon und macOS 14 oder neuer. Gib beim ersten Start die Apps frei, in denen du Text bearbeiten möchtest. Lade anschließend in Type & Speak ein lokales Modell herunter oder wähle eine vorhandene GGUF-Datei. Deine Texte werden auf dem Mac verarbeitet.
+            """
         case LauncherUpdate.bundleID:
             """
-            Der Bluebird Tool Suite Launcher bündelt Folder, Sync und Warble in einem Katalog. Jede Karte zeigt, wofür die App gedacht ist, welche Version verfügbar ist und wie groß der passende Download für diesen Mac ist.
+            Der Bluebird Tool Suite Launcher bündelt Folder, Sync, Warble, Type & Speak und Lastcall in einem Katalog. Jede Karte zeigt, wofür die App gedacht ist, welche Version verfügbar ist und wie groß der passende Download für diesen Mac ist.
 
             Der Launcher lädt freigegebene GitHub-Pakete, prüft sie und führt unterstützte Installationen und Updates selbst aus. In der Verwaltung kannst du einen Installationsort festlegen, Versionshinweise lesen, ältere Tool-Versionen auswählen oder die gefundenen App-Dateien vor einer Deinstallation prüfen.
             """

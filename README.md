@@ -2,7 +2,7 @@
 
 # BlueBird Launcher
 
-Installiere, öffne und aktualisiere BlueBird Folder, Sync und Warble aus einer zentralen macOS-App.
+Installiere, öffne und aktualisiere Folder, Sync, Warble, Type & Speak und Lastcall aus einer zentralen macOS-App.
 
 **macOS 14 oder neuer · Apple Silicon und Intel · Universal-DMG**
 
@@ -12,7 +12,7 @@ Installiere, öffne und aktualisiere BlueBird Folder, Sync und Warble aus einer 
 
 ### Installieren und aktualisieren
 
-Die offiziellen GitHub-Quellen für Folder, Sync und Warble sind voreingestellt. Der Launcher prüft passende Downloads und installiert freigegebene Pakete im Hintergrund. Unter **Updates** aktualisierst du auch den Launcher selbst.
+Die offiziellen GitHub-Quellen sind voreingestellt. Der Launcher prüft passende Downloads und installiert freigegebene Pakete im Hintergrund. Unter **Updates** aktualisierst du auch den Launcher selbst.
 
 ### Apps und Funktionen finden
 
@@ -34,7 +34,7 @@ Vor der Entfernung zeigt der Launcher das App-Bundle und erkannte app-spezifisch
 
 1. Lade das aktuelle Universal-DMG aus den [GitHub Releases](https://github.com/MCVnet/BlueBird-Launcher/releases/latest).
 2. Öffne das DMG einmalig, ziehe **BlueBird Launcher** nach **Programme** und öffne die installierte App.
-3. Wähle unter **Alle Apps** bei Folder, Sync oder Warble **Installieren**. Über **⌘R** fragst du die neuesten GitHub-Versionen ab. Die danach verfügbaren Direktupdates startest du unter **Updates**.
+3. Wähle unter **Alle Apps** bei der gewünschten App **Installieren**. Type & Speak benötigt Apple Silicon. Über **⌘R** fragst du die neuesten GitHub-Versionen ab. Die danach verfügbaren Direktupdates startest du unter **Updates**.
 
 Direktupdates benötigen ein zur Architektur passendes GitHub-DMG. Der Launcher prüft Prüfsumme, Signatur, Bundle-ID und Version vor dem Austausch. Ältere Ad-hoc-Pakete können weiterhin einen manuellen Installationsschritt erfordern.
 
@@ -44,7 +44,7 @@ Direktupdates benötigen ein zur Architektur passendes GitHub-DMG. Der Launcher 
 
 ## BlueBird Suite
 
-[BlueBird Folder](https://github.com/MCVnet/BlueBird-Folder) · [BlueBird Sync](https://github.com/MCVnet/BlueBird-Sync) · [BlueBird Warble](https://github.com/MCVnet/BlueBird-Warble)
+[BlueBird Folder](https://github.com/MCVnet/BlueBird-Folder) · [BlueBird Sync](https://github.com/MCVnet/BlueBird-Sync) · [BlueBird Warble](https://github.com/MCVnet/BlueBird-Warble) · [Type & Speak](https://github.com/MCVnet/BlueBird-Type-and-Speak) · [BlueBird Lastcall](https://github.com/MCVnet/BlueBird-Lastcall)
 
 ## Bauen
 

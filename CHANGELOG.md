@@ -1,5 +1,13 @@
 # Änderungsindex · BlueBird Launcher
 
+## [0.3.5](https://github.com/MCVnet/BlueBird-Launcher/releases/tag/v0.3.5)
+
+- Type & Speak erscheint mit offiziellem App-Icon, Funktionsübersicht und Versionshinweisen im Katalog. Auf Apple Silicon kann der Launcher die App aus ihren GitHub-Releases installieren und aktualisieren.
+
+## 0.3.4
+
+- BlueBird Lastcall erscheint mit eigenem Icon im Katalog und nutzt die GitHub-Releases für Installation und Versionsverlauf.
+
 Die Versionsnummern verlinken auf die jeweiligen GitHub-Releases mit Download und Prüfnachweis.
 
 ## [0.3.3](https://github.com/MCVnet/BlueBird-Launcher/releases/tag/v0.3.3)

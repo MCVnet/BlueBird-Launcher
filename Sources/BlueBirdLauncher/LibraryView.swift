@@ -546,6 +546,8 @@ struct ProductIcon: View {
         case Product.folderID: filename = "Folder"
         case Product.syncID: filename = "Sync"
         case Product.warbleID: filename = "Warble"
+        case Product.lastcallID: filename = "Lastcall"
+        case Product.typeAndSpeakID: filename = "TypeAndSpeak"
         default: filename = nil
         }
         if let filename, let url = Bundle.main.url(forResource: filename, withExtension: "png", subdirectory: "AppIcons"),

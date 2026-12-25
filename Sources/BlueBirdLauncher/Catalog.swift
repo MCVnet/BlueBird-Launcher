@@ -9,7 +9,9 @@ struct Product: Identifiable, Codable, Equatable, Sendable {
 
     static let folderID = "local.bluebird.folder"
     static let syncID = "net.mcvnet.bluebird.sync"
+    static let lastcallID = "net.mcvnet.bluebird.lastcall"
     static let warbleID = "de.mcvnet.BlueBirdWarble"
+    static let typeAndSpeakID = "de.mcvnet.bluebird.typeandspeak"
     static let launcher = Product(
         id: LauncherUpdate.bundleID, name: "BlueBird Launcher",
         description: "Die BlueBird-Apps zentral installieren, öffnen und verwalten.", symbol: "square.grid.2x2"
@@ -20,7 +22,9 @@ struct Product: Identifiable, Codable, Equatable, Sendable {
         switch id {
         case folderID: return Repository("MCVnet/BlueBird-Folder")
         case syncID: return Repository("MCVnet/BlueBird-Sync")
+        case lastcallID: return Repository("MCVnet/BlueBird-Lastcall")
         case warbleID: return Repository("MCVnet/BlueBird-Warble")
+        case typeAndSpeakID: return Repository("MCVnet/BlueBird-Type-and-Speak")
         default: return nil
         }
     }
@@ -36,7 +40,11 @@ struct Product: Identifiable, Codable, Equatable, Sendable {
         Product(id: syncID, name: "BlueBird Sync",
                 description: "Ordner, Laufwerke und Netzwerkfreigaben abgleichen.", symbol: "arrow.triangle.2.circlepath"),
         Product(id: warbleID, name: "BlueBird Warble",
-                description: "Diktate, Besprechungen und Audiodateien offline transkribieren.", symbol: "waveform")
+                description: "Diktate, Besprechungen und Audiodateien offline transkribieren.", symbol: "waveform"),
+        Product(id: typeAndSpeakID, name: "Type & Speak",
+                description: "Texte lokal überarbeiten und übersetzen.", symbol: "text.bubble"),
+        Product(id: lastcallID, name: "BlueBird Lastcall",
+                description: "Mac-Apps auf Updates prüfen, aktualisieren und frühere Versionen wiederherstellen.", symbol: "arrow.down.circle")
     ]
 }
 
