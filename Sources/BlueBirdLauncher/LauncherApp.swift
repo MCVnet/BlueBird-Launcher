@@ -21,7 +21,7 @@ struct LauncherApp: App {
     @ViewState private var model = LauncherModel()
     @AppStorage("listLayout") private var listLayout = false
     @AppStorage("showMenuBar") private var showMenuBar = true
-    @AppStorage("appearance") private var appearance = Appearance.system
+    @AppStorage("appearance") private var appearance = Appearance.dark
     private static let menuIcon: NSImage? = {
         guard let url = Bundle.main.url(forResource: "MenuIcon", withExtension: "png"),
               let image = NSImage(contentsOf: url) else { return nil }
@@ -31,14 +31,14 @@ struct LauncherApp: App {
     }()
 
     var body: some Scene {
-        Window("Katalog", id: "library") {
+        Window(SuiteBrand.heading, id: "library") {
             LibraryView(model: model, listLayout: $listLayout)
                 .preferredColorScheme(appearance.colorScheme)
                 .frame(minWidth: 720, minHeight: 410)
         }
-        .defaultSize(width: 930, height: 525)
+        .defaultSize(width: 1280, height: 640)
+        .windowStyle(.hiddenTitleBar)
         .commands {
-            SidebarCommands()
             CommandGroup(after: .sidebar) {
                 Button("Als Raster") { listLayout = false }
                     .keyboardShortcut("1")
@@ -93,9 +93,11 @@ private struct LauncherMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("BlueBird Launcher öffnen") {
+        Button {
             openWindow(id: "library")
             NSApp.activate()
+        } label: {
+            SuiteBrand.text("BlueBird Launcher öffnen", size: 13)
         }
         Divider()
         ForEach(model.products.filter { model.installed[$0.id] != nil }) { product in
@@ -126,6 +128,17 @@ private struct LauncherSettings: View {
                     ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 Toggle("In der Menüleiste anzeigen", isOn: $showMenuBar)
+            }
+            Section("Installation") {
+                LabeledContent("Standardordner") {
+                    VStack(alignment: .trailing) {
+                        Text(model.defaultInstallDirectory.path).textSelection(.enabled)
+                        HStack {
+                            Button("Standard verwenden") { model.resetInstallDirectory() }
+                            Button("Ordner wählen …") { model.chooseInstallDirectory() }
+                        }
+                    }
+                }
             }
             Section("Updates") {
                 Toggle("Automatisch nach Updates suchen", isOn: $automaticUpdates)

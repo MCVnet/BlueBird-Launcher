@@ -9,14 +9,22 @@ struct Product: Identifiable, Codable, Equatable, Sendable {
 
     static let folderID = "local.bluebird.folder"
     static let syncID = "net.mcvnet.bluebird.sync"
+    static let lastcallID = "net.mcvnet.bluebird.lastcall"
     static let warbleID = "de.mcvnet.BlueBirdWarble"
+    static let typeAndSpeakID = "de.mcvnet.bluebird.typeandspeak"
+    static let launcher = Product(
+        id: LauncherUpdate.bundleID, name: "BlueBird Launcher",
+        description: "Die BlueBird-Apps zentral installieren, öffnen und verwalten.", symbol: "square.grid.2x2"
+    )
 
     static func releaseSource(for id: String, overrides: [String: String]) -> Repository? {
         if let configured = overrides[id] { return Repository(configured) }
         switch id {
         case folderID: return Repository("MCVnet/BlueBird-Folder")
         case syncID: return Repository("MCVnet/BlueBird-Sync")
+        case lastcallID: return Repository("MCVnet/BlueBird-Lastcall")
         case warbleID: return Repository("MCVnet/BlueBird-Warble")
+        case typeAndSpeakID: return Repository("MCVnet/BlueBird-Type-and-Speak")
         default: return nil
         }
     }
@@ -28,11 +36,15 @@ struct Product: Identifiable, Codable, Equatable, Sendable {
 
     static let builtIn = [
         Product(id: folderID, name: "BlueBird Folder",
-                description: "Dateien, Laufwerke und Server in einem Dateimanager.", symbol: "folder.fill"),
+                description: "Dateien, Laufwerke und Server in zwei Ordneransichten verwalten.", symbol: "folder.fill"),
         Product(id: syncID, name: "BlueBird Sync",
-                description: "Dateien zwischen Ordnern und Geräten synchronisieren.", symbol: "arrow.triangle.2.circlepath"),
+                description: "Ordner, Laufwerke und Netzwerkfreigaben abgleichen.", symbol: "arrow.triangle.2.circlepath"),
         Product(id: warbleID, name: "BlueBird Warble",
-                description: "Diktate, Gespräche und Audiodateien lokal transkribieren.", symbol: "waveform")
+                description: "Diktate, Besprechungen und Audiodateien offline transkribieren.", symbol: "waveform"),
+        Product(id: typeAndSpeakID, name: "Bluebird Type & Speak",
+                description: "Texte lokal überarbeiten und übersetzen.", symbol: "text.bubble"),
+        Product(id: lastcallID, name: "BlueBird Lastcall",
+                description: "Mac-Apps auf Updates prüfen, aktualisieren und frühere Versionen wiederherstellen.", symbol: "arrow.down.circle")
     ]
 }
 
@@ -41,6 +53,7 @@ struct InstalledApp: Sendable {
     let id: String
     let name: String
     let version: String
+    let summary: String?
 
     init?(_ url: URL) {
         guard url.pathExtension.lowercased() == "app",
@@ -58,6 +71,9 @@ struct InstalledApp: Sendable {
             ?? plist["CFBundleName"] as? String
             ?? url.deletingPathExtension().lastPathComponent
         version = plist["CFBundleShortVersionString"] as? String ?? ""
+        let infoText = (plist["CFBundleGetInfoString"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        summary = infoText.isEmpty ? nil : infoText
     }
 
     var versionLabel: String { version.isEmpty ? "Unbekannt" : version }
@@ -88,19 +104,34 @@ struct Repository: Hashable, Sendable, CustomStringConvertible {
     }
 
     var description: String { "\(owner)/\(name)" }
+    var page: URL { URL(string: "https://github.com/\(description)")! }
     var releasePage: URL { URL(string: "https://github.com/\(description)/releases")! }
     var latestAPI: URL { URL(string: "https://api.github.com/repos/\(description)/releases/latest")! }
+    var historyAPI: URL { URL(string: "https://api.github.com/repos/\(description)/releases?per_page=100")! }
 }
 
-struct Release: Decodable, Sendable {
+struct Release: Decodable, Sendable, Identifiable {
     struct Asset: Decodable, Sendable {
         let name: String
         let browserDownloadUrl: URL
         let digest: String?
+        var size: Int? = nil
     }
 
     let tagName: String
     let assets: [Asset]
+    var body: String? = nil
+    var publishedAt: Date? = nil
+    var draft: Bool? = nil
+    var prerelease: Bool? = nil
+    var id: String { tagName }
+
+    var notes: String? {
+        guard let text = body?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
+    }
+
+    var stable: Bool { draft != true && prerelease != true && Versions.areEquivalent(version, version) }
 
     var version: String {
         tagName.lowercased().hasPrefix("v") ? String(tagName.dropFirst()) : tagName
