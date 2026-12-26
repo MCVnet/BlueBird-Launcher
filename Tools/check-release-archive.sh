@@ -1,11 +1,21 @@
 #!/bin/bash
 set -euo pipefail
 
+fetch_releases() {
+    local url="$1"
+    if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+        curl --fail --silent --show-error --retry 2 \
+            --header "Authorization: Bearer $GITHUB_TOKEN" "$url"
+    else
+        curl --fail --silent --show-error --retry 2 "$url"
+    fi
+}
+
 for app in Launcher Folder Sync Warble; do
     page=1
     total=0
     while true; do
-        releases="$(curl --fail --silent --show-error --retry 2 \
+        releases="$(fetch_releases \
             "https://api.github.com/repos/MCVnet/BlueBird-$app/releases?per_page=100&page=$page")"
         count="$(jq -er 'length' <<< "$releases")"
         stable="$(jq -er '[.[] | select(.draft == false and .prerelease == false)] | length' <<< "$releases")"
